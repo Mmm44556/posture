@@ -31,6 +31,15 @@
 
 ---
 
+## 2026-12-05  T-12 LBS 蒙皮（numpy 參考版）  [x]
+- 做了什麼：`tryon/skinning.py`（numpy LBS，位置 + 法線，全部向量化）；`tryon/geometry.py`（精確的網格最近點查詢 `MeshProximity`：三角形重心建 KD-tree，搜尋半徑逐步擴大直到能證明是最近；Ericson 點到三角形；焊接對照表；頂點法線；重心座標插值）；`tryon/metrics.py`（`signed_distance_to_mesh`、`penetration_fraction`）。dev 依賴加 `rtree`（MIT，trimesh 的最近點查詢需要，只用在測試比對）。
+- 測試：`tests/test_skinning.py`（靜止姿勢輸出 = 輸入、9 個動作 × 人體與全部衣服都沒有 NaN、arms_up_160 兩手腕高於頭頂、單一關節剛體變換、穿模數字跟 ASSETS 表一致）；`tests/test_geometry.py`（與 trimesh 比對、三角形各區域、焊接後 5,462 頂點）。
+- 量測數字（純 LBS，>1 mm 陷入）：elbows_flex_120：T 恤 1.68%（表 1.5）、帽 T 1.77%（1.7）、外套 2.58%（2.4）；half_squat：牛仔褲 0.46%、卡其褲 0.48%、黑寬褲 0.52%（約 0.5）；rest：外套 0.24% = 22 個領子頂點（A1）。全部在 ±0.5 個百分點內。
+- 問題與處理：**重要，影響 T-20/T-21**。能重現 ASSETS 數字的方法是「在擺好姿勢的身體上找精確最近點，用面法線判斷符號」。SPEC 4.10 的「靜止姿勢綁定 + 插值法線」在手肘彎曲時只量到約 0.4%（T 恤）/ 0.6%（外套），褲子半蹲時量到 0%，大幅低估。原因：手肘彎曲時，衣服頂點真正陷入的是另一段手臂，而靜止綁定還指向原本的位置。所以 T-21 只靠靜止綁定推出，很可能達不到「陷入 > 2 mm 比例 = 0」（驗收用的應該是方法 A）。T-21 需要再加一道：對「綁定法判斷沒陷入、但實際陷入」的頂點用擺姿勢後的最近點處理，或改成每幀局部重新綁定。trimesh（無 process）把人體判定為非封閉，原因是 UV 接縫有重複頂點；焊接後就是封閉網格。
+- 下一輪注意事項：碰撞相關的驗收一律用 `arm.tryon.metrics.penetration_fraction`（方法 A）量測。
+
+---
+
 ## 2026-12-05  T-11 Rig 與 FK  [x]
 - 做了什麼：`src/arm/core/quat.py`（`[w,x,y,z]`，可廣播：mul/rotate/conjugate/to_matrix/from_matrix/axis-angle/slerp/shortest_arc(含反向)/swing_twist/twist_angle/angle_between/random）。`src/arm/core/rig.py`：`Rig`（從 `tryon/assets.py` 移過來，因為 core 的 retarget 也要用；core 不能 import tryon）、拓撲順序、名稱↔索引、`from_ordered`（把 rom_poses/joints_v1 的順序轉成 skin 順序）、`fk()`（支援 dict 或 `(...,J,4)` 批次輸入，可加 root 變換，節點旋轉 = rest_r·q）、`skin_matrices`、`load_joints_json`、`load_rom_poses`。
 - 測試：`tests/test_quat.py`（與 scipy 對照、各種往返）、`tests/test_rig.py`（world@ibm=I、FK 與 joints_v1 一致、父關係、8 件衣服的 rig 與人體逐項完全相同（atol=0）、兩種關節順序、批次 FK、arms_up 時手腕高於頭、骨長不變）。

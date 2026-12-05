@@ -40,7 +40,7 @@
 - 做什麼：`Rig` 類別（名稱→索引、父關係、靜止局部 TRS、IBM）；`fk(rotations: dict) -> (22,4,4)`；名稱對應處理兩種關節順序（ASSETS.md）。四元數工具 `core/quat.py`（`[w,x,y,z]`，乘法、轉矩陣、slerp、最短弧、swing-twist 分解）。
 - 驗收：靜止姿勢下 `world[j] @ ibm[j]` 為單位矩陣（誤差 < 1e-5）；FK 的關節世界位置與 `joints_v1.json` 的 `gltf` 欄位一致（< 1 mm）；所有衣服 glb 的 rig 與人體逐項一致；quat 工具有往返測試。
 
-### [ ] T-12 LBS 蒙皮（numpy 參考版）
+### [x] T-12 LBS 蒙皮（numpy 參考版）
 - deps：T-11
 - 做什麼：`tryon/skinning.py` numpy 版 LBS（位置 + 法線）。
 - 驗收：靜止姿勢輸出 = 輸入（< 1e-6）；`rom_poses.json` 全部動作可執行；`arms_up_160` 時手腕 y 高於頭頂；身體在 `rest` 的穿模測試（4.10 方法）衣服穿模數字與 ASSETS.md「已知瑕疵」表一致（±0.5 個百分點），證明實作與檢測工具一致。
