@@ -211,6 +211,13 @@ arm-tryon --source 0|path.mp4|dir/ \
 - `PhotoClient` 介面：送出「使用者照片 + 衣服商品圖」到可設定的 HTTP 端點（例如自架的 FASHN VTON v1.5，Apache-2.0），回傳圖片。
 - 預設 `enabled=false`。開啟時必須顯示告知同意畫面；照片不落地保存（或設定保存期限）。
 
+### 4.16 Unity 前端橋接（D-19，`core/bridge.py`、`unity/`、CLI `arm-unity`）
+- **姿勢（M3）**：`arm-unity stream --source <webcam|影片|圖片資料夾>`。每幀：pose → One Euro → retarget → placement → 一個 UDP datagram 送到 `bridge.host:bridge.port`（預設 `127.0.0.1:50555`，只走 loopback）。送不出去就丟（`dropped` 計數），管線不等 Unity。
+- **封包 v1**（JSON，扁平陣列，Unity `JsonUtility` 可直接解析）：`v`、`seq`（來源 frame id）、`t`（秒）、`person`、`names`（J）、`rot`（J×4，相對靜止姿勢的局部旋轉 `[w,x,y,z]`）、`root_p`（3）/`root_q`（4）：模型 → renderer 相機空間（`Placement.matrix_gl`：相機在原點看 −Z、Y 上、X 右）、`cam`（`[w,h,fx,fy,cx,cy]`，未鏡像）。`person=false` 時 `names/rot/root_*` 為空。全部是 glTF 座標。
+- **Unity 端**（`Assets/ArmMirror/Scripts`）：`PoseReceiver` 背景執行緒收 UDP、只留最新的 `seq`（亂序丟棄；`seq` 大幅倒退或停 1 秒視為 Python 重啟）；`PoseApplier` 在 LateUpdate 套用：`bone.localRotation = rest × Conv(q)`、Body 根節點 = `Conv(root)`；相機放原點、旋轉 (0,180,0)，投影矩陣由 `cam` 算（等同 `gl_projection`），viewport 依影像比例加黑邊。超過 0.5 秒沒有人就隱藏身體。
+- **座標轉換**（唯一規則）：位置 `(x,y,z) → (-x,y,z)`、旋轉 `[w,x,y,z] → new Quaternion(x,-y,-z,w)`。Python 參考實作 `bridge.to_unity_pos/to_unity_quat`。
+- **驗證**：Python `tests/test_bridge.py`（往返 FK）；Unity EditMode `ArmMirror.Tests.Editor`（讀 `fixtures/unity/pose_roundtrip.json`，由 `tools/export_unity_fixture.py` 產生，複製到 Unity 的 `Assets/ArmMirror/Tests/Editor/`；Python 測試會檢查 fixture 是否過期）。
+
 ## 5. 測試策略
 - **合成 landmark fixtures**（自動產生，不需真人）：用骨架 FK 擺出 `rom_poses.json` 的動作與隨機動作，把關節位置轉成 MediaPipe 33 點格式（關節 → 對應 landmark；臉部、手指點用骨架推估），加上可控雜訊。用來測 retarget 往返、濾波、體型求解。
 - **真人錄影 fixtures**（`[HUMAN]` 錄製，`tools/record_fixture.py`）：至少 3 段，各 20–30 秒：正面慢動作、轉身與側身、快速動作與舉手。之後所有管線測試都可用影片重播。

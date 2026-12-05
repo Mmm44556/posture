@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 arm-tryon = "arm.tryon.cli:main"
+arm-unity = "arm.unity.cli:main"
 
 [dependency-groups]
 dev = [

@@ -19,7 +19,7 @@ import numpy as np
 
 from arm.config import Config
 from arm.core.capture import CameraIntrinsics, open_source
-from arm.core.filters import OneEuroFilter, OneEuroParams
+from arm.core.filters import LandmarkSmoother
 from arm.core.landmarks import LandmarkModel, Landmarks
 from arm.core.placement import Placer
 from arm.core.pose import MediaPipePose
@@ -57,24 +57,6 @@ class FrameLog:
             yield
         finally:
             self.stages_ms[name] = round((time.perf_counter() - t) * 1000, 3)
-
-
-class LandmarkSmoother:
-    """One Euro filters on world and image landmarks (SPEC 4.4)."""
-
-    def __init__(self, cfg: Config):
-        f = cfg.filter
-        self.world = OneEuroFilter(OneEuroParams(f.world_min_cutoff, f.world_beta, f.d_cutoff))
-        self.image = OneEuroFilter(OneEuroParams(f.image_min_cutoff, f.image_beta, f.d_cutoff))
-
-    def __call__(self, lm: Landmarks) -> Landmarks:
-        w = self.world(lm.world, lm.timestamp_ms, lm.visibility)
-        im = self.image(lm.image, lm.timestamp_ms, lm.visibility)
-        return Landmarks(w, im, lm.visibility, lm.timestamp_ms, lm.frame_id)
-
-    def reset(self) -> None:
-        self.world.reset()
-        self.image.reset()
 
 
 class TryOnPipeline:

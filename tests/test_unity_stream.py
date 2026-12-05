@@ -1,0 +1,110 @@
+"""M3 (D-19): pose streaming to Unity (``arm.unity``)."""
+
+import json
+import socket
+from functools import cache
+
+import numpy as np
+import pytest
+
+from arm.config import Config
+from arm.core import quat
+from arm.core.bridge import MAX_DATAGRAM, PosePacket, PoseSender
+from arm.core.landmarks import LandmarkModel, Landmarks
+from arm.core.placement import Placer
+from arm.core.retarget import Retargeter
+from arm.core.synthetic import SyntheticCamera
+from arm.tryon.assets import load_body
+from arm.unity.cli import build_parser
+from arm.unity.stream import PoseSolver, run_stream
+from tests.conftest import ASSETS, ROOT
+
+
+@cache
+def rig():
+    return load_body(ASSETS).rig
+
+
+@cache
+def fixture():
+    return json.loads((ROOT / "fixtures/synthetic/random_200.json").read_text())
+
+
+def _root(pkt):
+    m = np.eye(4)
+    m[:3, :3], m[:3, 3] = quat.to_matrix(pkt.root_q), pkt.root_p
+    return m
+
+
+def test_solver_matches_retarget_and_placement():
+    """First frame (filters pass it through): packet = Retargeter + Placer outputs."""
+    k = SyntheticCamera.from_dict(fixture()["camera"]).intrinsics
+    lm = Landmarks.from_dict(fixture()["frames"][0])
+    pkt = PosePacket.decode(PoseSolver(Config(), rig(), k)(5, 166.7, lm).encode())
+    q = Retargeter(rig()).solve(lm)
+    pl = Placer(LandmarkModel(rig()), k).place(q, lm)
+    assert pkt.person and pkt.seq == 5 and pkt.t == pytest.approx(0.1667)
+    np.testing.assert_allclose(pkt.rot, q, atol=1e-6)
+    np.testing.assert_allclose(_root(pkt), pl.matrix_gl, atol=1e-5)
+    np.testing.assert_allclose(pkt.cam, [k.width, k.height, k.fx, k.fy, k.cx, k.cy])
+
+
+def test_solver_no_person_resets():
+    k = SyntheticCamera.from_dict(fixture()["camera"]).intrinsics
+    solver = PoseSolver(Config(), rig(), k)
+    frames = fixture()["frames"]
+    solver(0, 0.0, Landmarks.from_dict(frames[0]))
+    empty = solver(1, 33.3, None)
+    assert not empty.person and empty.seq == 1
+    # after a gap the filter restarts: the next packet equals an unfiltered first frame
+    lm = Landmarks.from_dict(frames[5])
+    again = solver(2, 66.7, lm)
+    np.testing.assert_allclose(again.rot, Retargeter(rig()).solve(lm), atol=1e-9)
+
+
+def test_cli_parses_stream():
+    a = build_parser().parse_args(["--set", "bridge.port=6000", "stream", "--source", "x.mp4",
+                                   "--loop", "--max-frames", "9"])  # fmt: skip
+    assert a.cmd == "stream" and a.loop and a.max_frames == 9 and a.set == ["bridge.port=6000"]
+
+
+def test_config_bridge_defaults_to_loopback():
+    assert Config().bridge.host == "127.0.0.1"
+
+
+needs_model = pytest.mark.skipif(
+    not (ROOT / "models/pose_landmarker_full.task").is_file(), reason="models/ not downloaded"
+)
+
+
+@pytest.mark.slow
+@needs_model
+def test_stream_rendered_fixtures_end_to_end(tmp_path):
+    """MediaPipe on the rendered fixtures -> UDP: one packet per frame, in order, and the
+    raised arm is raised in the streamed pose (FK of the received packet)."""
+    import cv2
+
+    names = ("rest", "raise_r", "raise_l")
+    for i, n in enumerate(names):  # image dir source, sorted by file name
+        img = cv2.imread(str(ROOT / f"fixtures/rendered/{n}.jpg"))
+        cv2.imwrite(str(tmp_path / f"{i:02d}_{n}.png"), img)
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rx.bind(("127.0.0.1", 0))
+    rx.settimeout(5.0)
+    cfg = Config(assets_dir=str(ASSETS), models_dir=str(ROOT / "models"))
+    cfg.camera.hfov_deg = 2 * np.degrees(np.arctan(np.tan(np.radians(20)) * 1080 / 1440))
+    try:
+        with PoseSender("127.0.0.1", rx.getsockname()[1]) as tx:
+            stats = run_stream(cfg, str(tmp_path), sender=tx, quiet=True)
+            pkts = [PosePacket.decode(rx.recv(MAX_DATAGRAM)) for _ in names]
+    finally:
+        rx.close()
+    assert stats.frames == stats.sent == 3 and stats.person_frames == 3
+    assert [p.seq for p in pkts] == [0, 1, 2]
+    r = rig()
+    for name, p in zip(names, pkts, strict=True):
+        assert p.person and p.names == list(r.names)
+        P = r.joint_positions(p.rot, root=_root(p))  # renderer camera space, Y up
+        assert -6 < P[r.idx("pelvis"), 2] < -1  # in front of the camera
+        up = {s: P[r.idx(f"hand_{s}"), 1] > P[r.idx(f"upperarm_{s}"), 1] for s in "lr"}
+        assert up == {"l": name == "raise_l", "r": name == "raise_r"}, name

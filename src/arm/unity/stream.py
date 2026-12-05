@@ -1,0 +1,112 @@
+"""Pose streaming to Unity (M3): source -> pose -> One Euro -> retarget -> placement -> UDP.
+
+Tracking and retargeting run on the unmirrored camera image; mirroring is Unity's job, at
+display only. ``seq`` is the source frame id and ``t`` its timestamp, the same tags the camera
+frame ring (M4) will carry, so Unity can pair pose, image and mask of one frame.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+from dataclasses import dataclass
+
+import numpy as np
+
+from arm.config import Config
+from arm.core.bridge import PosePacket, PoseSender, make_packet
+from arm.core.capture import CameraIntrinsics, open_source
+from arm.core.filters import LandmarkSmoother
+from arm.core.landmarks import LandmarkModel, Landmarks
+from arm.core.placement import Placer
+from arm.core.retarget import Retargeter
+from arm.core.rig import Rig
+
+
+def camera_intrinsics(cfg: Config, width: int, height: int) -> CameraIntrinsics:
+    """Calibrated intrinsics if configured, else estimated from ``camera.hfov_deg``."""
+    if cfg.camera.intrinsics_path:
+        return CameraIntrinsics.load(cfg.camera.intrinsics_path).scaled(width, height)
+    return CameraIntrinsics.from_hfov(width, height, cfg.camera.hfov_deg)
+
+
+class PoseSolver:
+    """Landmarks of one frame -> ``PosePacket`` (filter, retarget, place). No vision model."""
+
+    def __init__(self, cfg: Config, rig: Rig, intrinsics: CameraIntrinsics):
+        self.names = list(rig.names)
+        self.smoother = LandmarkSmoother(cfg)
+        self.retarget = Retargeter(rig)
+        self.placer = Placer(LandmarkModel(rig), intrinsics)
+        k = intrinsics
+        self.cam = np.array([k.width, k.height, k.fx, k.fy, k.cx, k.cy], np.float64)
+
+    def __call__(self, frame_id: int, timestamp_ms: float, lm: Landmarks | None) -> PosePacket:
+        if lm is None:
+            self.smoother.reset()
+            return make_packet(frame_id, timestamp_ms, self.names, None, None, self.cam)
+        lm = self.smoother(lm)
+        q = self.retarget.solve(lm)
+        placement = self.placer.place(q, lm)
+        root = None if placement is None else placement.matrix_gl
+        return make_packet(frame_id, timestamp_ms, self.names, q, root, self.cam)
+
+
+@dataclass
+class StreamStats:
+    frames: int = 0
+    person_frames: int = 0
+    sent: int = 0
+    dropped: int = 0
+    seconds: float = 0.0
+
+    def to_dict(self) -> dict:
+        fps = self.frames / self.seconds if self.seconds > 0 else 0.0
+        return {"frames": self.frames, "person_frames": self.person_frames, "sent": self.sent,
+                "dropped": self.dropped, "fps": round(fps, 1)}  # fmt: skip
+
+
+def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool = True,
+               max_frames: int | None = None, sender: PoseSender | None = None,
+               quiet: bool = False) -> StreamStats:  # fmt: skip
+    """Stream a webcam / video / image directory to Unity until the source ends (or Ctrl-C)."""
+    from arm.core.pose import MediaPipePose
+    from arm.tryon.assets import load_body
+
+    rig = load_body(cfg.assets_dir).rig
+    src = open_source(source, width=cfg.camera.width, height=cfg.camera.height,
+                      fps=cfg.camera.fps, loop=loop, realtime=realtime)  # fmt: skip
+    own_sender = sender is None
+    sender = sender or PoseSender(cfg.bridge.host, cfg.bridge.port)
+    pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
+                         cfg.pose.lock_lost_frames)  # fmt: skip
+    solver: PoseSolver | None = None
+    stats = StreamStats()
+    t0 = last_print = time.monotonic()
+    try:
+        while max_frames is None or stats.frames < max_frames:
+            frame = src.read()
+            if frame is None:
+                break
+            fid, ts, rgb = frame
+            if solver is None:
+                solver = PoseSolver(cfg, rig, camera_intrinsics(cfg, rgb.shape[1], rgb.shape[0]))
+            pkt = solver(fid, ts, pose.process(rgb, ts, fid))
+            sender.send(pkt)
+            stats.frames += 1
+            stats.person_frames += int(pkt.person)
+            now = time.monotonic()
+            if not quiet and now - last_print >= 1.0:
+                last_print = now
+                stats.seconds, stats.sent, stats.dropped = now - t0, sender.sent, sender.dropped
+                print(f"[arm-unity] {stats.to_dict()}", file=sys.stderr, flush=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stats.seconds = time.monotonic() - t0
+        stats.sent, stats.dropped = sender.sent, sender.dropped
+        pose.close()
+        src.close()
+        if own_sender:
+            sender.close()
+    return stats

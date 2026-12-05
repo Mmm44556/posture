@@ -25,13 +25,15 @@
 - `make check` = `ruff check` + `ruff format --check` + `pytest -q`。每一輪結束前必須通過。
 - `make test-fast`：跳過標記 `slow` 的測試。
 - `make bench`：效能量測，輸出 `reports/bench.json`（數字只在 M4 上有意義）。
-- `uv run arm-tryon --help`：主程式。
+- `uv run arm-tryon --help`：主程式（Python 渲染版）。
+- `uv run arm-unity stream --source <影片|webcam>`：串流姿勢給 Unity 前端（Unity 要先按 Play）。
 - 模型檔下載：`uv run python tools/fetch_models.py`（存到 `models/`，不進 git）。
 
 ## 專案結構
 ```
 src/arm/core/      共用核心（相機、姿態、分割、濾波、shared memory、retarget、體型）
 src/arm/tryon/     試穿應用（素材載入、蒙皮、碰撞、布料、渲染、合成、App）
+src/arm/unity/     Unity 前端的 Python 端（串流姿勢給 Unity，CLI `arm-unity`，D-19）
 assets/            人體與衣服素材（使用者提供，見 docs/ASSETS.md）
 models/            ML 模型檔（下載，不進 git）
 fixtures/          測試輸入（合成 landmark JSON、錄影片段）

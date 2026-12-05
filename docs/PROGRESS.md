@@ -49,6 +49,14 @@
 
 ---
 
+## 2026-12-06  Unity 前端 M1–M3（D-19）  [x]
+- 做了什麼：
+  - Unity 專案 `/Users/mark/Unity/Postrue tracking`（獨立 repo）：清掉 Get Started 範本；M1 glTFast 6.21.0 匯入人體 glb；M2 `ArmWaveTest`；M3 `PoseReceiver` + `PoseApplier` + EditMode 往返測試。
+  - Python：`core/bridge.py`（封包 v1、`PoseSender`、Unity 轉換參考實作）、`arm/unity/`（`arm-unity stream`）、`config.bridge`、`tools/export_unity_fixture.py`；`LandmarkSmoother` 從 `tryon/app.py` 移到 `core/filters.py`（串流端不需 import 整個 tryon App）。
+- 量測數字：Unity 往返測試 6 個姿勢 × 22 關節最大誤差 0.0005 mm；glTFast 匯入的靜止姿勢與 `Conv(rest)` 一致（< 0.01°、< 1e-5 m）。bench 影片 150 幀串流：30 fps、送出 150、丟 0、Unity 收到 150、解析錯誤 0。
+- 問題與處理：`fixtures/real/` 還沒有真人影片（T-36 [HUMAN]），M3 驗收用 `make bench` 產生的 `reports/bench_input_1080x1920_600.mp4`（渲染的 rest / raise_r / raise_l 循環）。這支影片是垂直 FOV 40° 渲染再補邊，要加 `--set camera.hfov_deg=30.6`；MediaPipe 估的距離 3.9 m（實際 3.6 m）。Unity 視窗不在前景時 Editor 不推進 Play 模式，只能由人看動畫。
+- 下一輪注意事項：M4 相機畫面走檔案型 mmap `/tmp/armirror.ring`，`seq` 跟姿勢封包相同。
+
 ## 2026-12-05  LOOP 總結（所有非 [HUMAN] 任務都是 [x] / [~] / [!]）
 
 ### 完成項

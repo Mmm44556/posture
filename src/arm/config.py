@@ -65,6 +65,14 @@ class TryonConfig:
 
 
 @dataclass
+class BridgeConfig:
+    """Unity front end (D-19): pose datagrams over localhost UDP."""
+
+    host: str = "127.0.0.1"  # keep on loopback: pose data stays on this machine (D-09)
+    port: int = 50555
+
+
+@dataclass
 class Config:
     camera: CameraConfig = field(default_factory=CameraConfig)
     pose: PoseConfig = field(default_factory=PoseConfig)
@@ -72,6 +80,7 @@ class Config:
     display: DisplayConfig = field(default_factory=DisplayConfig)
     photo: PhotoConfig = field(default_factory=PhotoConfig)
     tryon: TryonConfig = field(default_factory=TryonConfig)
+    bridge: BridgeConfig = field(default_factory=BridgeConfig)
     assets_dir: str = "assets"
     models_dir: str = "models"
 
