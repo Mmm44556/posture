@@ -20,4 +20,3 @@ config.local.toml
 .DS_Store
 .vscode/
 .claude/settings.local.json
-.venv.nosync/

@@ -35,7 +35,7 @@
 - 做了什麼：`git init`；`pyproject.toml`（uv、Python 3.11、hatchling、`src/arm`）、`.python-version`、`Makefile`（check / test-fast / bench）、ruff 與 pytest 設定（marker：slow、gpu、m4，`--strict-markers`）、`.gitignore`；`src/arm/config.py`（dataclass，優先序：預設 < `config.toml` < `--set key=value`，未知 key 報錯）；CLI `arm-tryon`（`--config/--set/--source/--headless/--out/--sync/--print-config`，管線尚未實作時回傳 1）；`tools/bench.py` 佔位（T-80 實作）。
 - 測試：`tests/test_project.py`（`--help` 回傳 0）、`tests/test_config.py`、`tests/test_layering.py`（AST 掃描 `arm/core` 不 import `arm.tryon`，含相對 import）。`make check` 綠，7 passed。
 - 量測數字：無。
-- 問題與處理：專案在 iCloud 同步的 Desktop，iCloud 會把 `.venv` 裡的 `.pth` 標成 hidden，Python 就會跳過它們，導致 `import arm` 失敗。處理方式：venv 實體放在 `.venv.nosync/`（iCloud 不同步），`.venv` 是指向它的 symlink。重建 venv 時要保留這個做法，或把專案移出 iCloud 資料夾。runtime 依賴目前為空，各任務需要時再加（先查授權、記到 DECISIONS）。
+- 問題與處理：專案在 iCloud 同步的 Desktop，iCloud 會把 `.venv` 裡的 `.pth` 標成 hidden，Python 就會跳過它們，導致 `import arm` 失敗。處理方式：venv 實體放在 Desktop 以外的 `~/.local/share/venvs/armirror`，`.venv` 是指向它的 symlink（改名 `.venv.nosync` 無效，試過了）。重建 venv 時要保留這個做法，或把整個專案移出 iCloud 同步的資料夾。runtime 依賴目前為空，各任務需要時再加（先查授權、記到 DECISIONS）。
 - 下一輪注意事項：T-02 素材已就位，直接寫 `tests/test_assets_present.py`。之後 T-03、T-04 也可開始。
 
 ## 2026-12-05  初始化
