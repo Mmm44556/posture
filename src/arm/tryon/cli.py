@@ -30,6 +30,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", help="output file (MP4/PNG) in headless mode")
     parser.add_argument("--sync", action="store_true", help="single-process synchronous pipeline")
     parser.add_argument(
+        "--outfit", help="comma-separated garment ids (default: tee, jeans, sneakers)"
+    )
+    parser.add_argument("--no-mirror", action="store_true", help="do not mirror the output")
+    parser.add_argument("--log", help="per-frame JSON-lines log (default: <out>.log.jsonl)")
+    parser.add_argument("--max-frames", type=int, help="stop after N frames")
+    parser.add_argument(
         "--print-config", action="store_true", help="print the resolved config and exit"
     )
     return parser
@@ -41,8 +47,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.print_config:
         print(json.dumps(dataclasses.asdict(cfg), indent=2))
         return 0
-    print("arm-tryon: pipeline not implemented yet (see docs/PLAN.md, T-60).", file=sys.stderr)
-    return 1
+    if not args.headless:
+        print("arm-tryon: windowed mode is not implemented yet (T-62); use --headless --out",
+              file=sys.stderr)  # fmt: skip
+        return 1
+    if not args.out or not args.source:
+        print("arm-tryon: --headless needs --source and --out", file=sys.stderr)
+        return 2
+    if not args.sync:
+        print("arm-tryon: multi-process mode is not implemented yet (T-61); running --sync",
+              file=sys.stderr)  # fmt: skip
+    from arm.tryon.app import DEFAULT_OUTFIT, run_headless
+
+    outfit = tuple(args.outfit.split(",")) if args.outfit else DEFAULT_OUTFIT
+    summary = run_headless(cfg, args.source, args.out, outfit, args.log, args.max_frames,
+                           mirror=False if args.no_mirror else None)  # fmt: skip
+    print(json.dumps(summary))
+    return 0
 
 
 if __name__ == "__main__":

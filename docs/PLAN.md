@@ -202,7 +202,7 @@
 
 ## M6 App
 
-### [ ] T-60 Headless 端到端
+### [x] T-60 Headless 端到端
 - deps：T-31, T-32, T-33, T-40, T-41, T-21, T-51
 - 做什麼：`arm-tryon --source video.mp4 --headless --out out.mp4 --sync`，單程序同步跑完整管線。
 - 驗收：用合成或真人影片 fixture 產出 MP4，幀數一致；每幀 JSON log 含各階段耗時；處理過程無例外。

@@ -45,6 +45,16 @@
 
 ---
 
+## 2026-12-05  T-60 Headless 端到端  [x]
+### T-60 Headless 端到端 — [x]
+- `src/arm/tryon/app.py`：`TryOnPipeline.step`（pose → One Euro → segment → retarget → place → Dresser → render + LightEstimator → Compositor 鏡像）與 `run_headless`（MP4 或 PNG 輸出 + `<out>.log.jsonl` 每幀各階段 ms）。無人幀直接輸出鏡像相機畫面並重置濾波。
+- CLI：`--headless --source --out [--sync] [--outfit a,b,c] [--no-mirror] [--log] [--max-frames]`；非 headless（T-62）與多程序（T-61）尚未實作，會提示。
+- 測試 `tests/test_app_headless.py`（gpu, slow）：由 rendered fixtures 組 8 幀 MP4 → 子程序跑 CLI → 幀數一致、log 欄位齊、≥7 幀偵測到人、輸出與輸入有衣服差異。
+- 量測（540×720，M4，中位數 ms）：pose 12.6、segment 1.0、retarget 1.9、place 0.5、**dress 459**、render 3.5、composite 27.8、total 520。瓶頸是 numpy 參考版碰撞/蒙皮，待 T-21.b / T-81（Taichi）；composite 的 float32 全幀運算之後可改 ROI。
+- 目視（scratchpad 抽幀）：衣服對位正確；鞋子略偏離腳（數公分），light estimate 在灰背景下偏藍；tee 長袖為已知素材問題。
+
+---
+
 ## 2026-12-05  T-52 環境光估計  [x]
 - 做了：
   - `src/arm/tryon/lighting.py`：`LightEstimator`。
