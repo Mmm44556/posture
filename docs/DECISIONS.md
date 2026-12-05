@@ -50,7 +50,7 @@ pygfx 是否支援骨架蒙皮與 sparse morph target 不作為依賴。蒙皮�
 
 | 模型/素材 | 授權 | 備註 |
 |---|---|---|
-| MediaPipe pose_landmarker | Apache-2.0（以官方 model card 為準） | T-03 下載時確認並記錄 |
-| MediaPipe selfie_multiclass_256x256 | 以官方 model card 為準 | T-03 下載時確認並記錄 |
+| MediaPipe pose_landmarker lite/full/heavy（float16/1） | Apache-2.0 | 官方 model card「BlazePose GHUM 3D」（2021-04）。授權欄位查自 huggingface.co/litert-community/MediaPipe-PoseLandmarker-*（與 Google 檔案相同的鏡像）；Google 原始 PDF 原文未逐字核對。model card 的 out-of-scope：監控、身分辨識、攸關生命的決策；單人、4 m 內。sha256 寫在 `tools/fetch_models.py` |
+| MediaPipe selfie_multiclass_256x256（float32/1） | Apache-2.0 | 官方 model card「Multiclass Segmentation」（2023-05），查證方式同上。類別：0 背景、1 頭髮、2 身體皮膚、3 臉部皮膚、4 衣服、5 其他（T-32 仍要從 metadata 驗證） |
 | TRYON_BODY_v1 | CC0 | Blender Studio Human Base Meshes v1.4.1 |
 | garments/* | internal（作者 blender-mcp） | 商用前需確認貼圖來源 |

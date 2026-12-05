@@ -18,7 +18,7 @@
 - 做什麼：素材放在 `assets/`（若尚未放入，在 PROGRESS 請人工把 `封存.zip` 解壓到 `assets/`，標 `[HUMAN]`）。寫 `tests/test_assets_present.py` 檢查 ASSETS.md 描述的檔案都在。
 - 驗收：測試通過；缺檔時錯誤訊息列出缺哪些。
 
-### [ ] T-03 模型下載工具
+### [x] T-03 模型下載工具
 - deps：T-01
 - 做什麼：`tools/fetch_models.py` 下載 MediaPipe `pose_landmarker_full.task`（另含 lite/heavy 選項）與 `selfie_multiclass_256x256.tflite` 到 `models/`，驗證檔案大小與 sha256（第一次下載後把 hash 寫進腳本）。網址以 Google 官方 MediaPipe 模型頁為準，實際確認可下載。
 - 驗收：重複執行不重複下載；hash 不符時報錯。授權記錄到 DECISIONS 依賴表。

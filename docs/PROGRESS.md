@@ -31,6 +31,15 @@
 
 ---
 
+## 2026-12-05  T-03 模型下載工具  [x]
+- 做了什麼：`tools/fetch_models.py` 從 `storage.googleapis.com/mediapipe-models` 下載固定版本（`/1/`，不用 `latest`）：pose_landmarker lite/full/heavy、selfie_multiclass_256x256。檢查大小與 sha256，先寫到 `.part` 暫存檔，驗證通過才換名。預設下載 full + 分割模型，`--pose all` 會下載三種姿態模型。
+- 測試：`tests/test_fetch_models.py` 用 `file://` 網址，不需要網路。涵蓋：重複執行不重新下載、hash 不符時報錯且不留下檔案、壞掉的舊檔會被換掉、網址都是固定版本。
+- 量測數字：lite 5.8MB、full 9.4MB、heavy 30.7MB、selfie 16.4MB，已實際下載驗證。
+- 問題與處理：授權（兩者都是 Apache-2.0）查自 Hugging Face litert-community 鏡像頁上的 model card 摘要，Google 原始 PDF 原文沒有逐字讀到。已記入 DECISIONS。
+- 下一輪注意事項：model card 列出的 out-of-scope 用途是監控和身分辨識，跟本產品無衝突。
+
+---
+
 ## 2026-12-05  T-02 素材就位與驗證  [x]
 - 做了什麼：`src/arm/tryon/manifest.py`（`expected_files / missing_assets / check_assets`，清單 = ASSETS.md 列出的人體檔案 + `index.json` 裡每件衣服 + 預期的 8 件衣服）；`tests/test_assets_present.py`。
 - 量測數字：無。
