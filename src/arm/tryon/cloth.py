@@ -20,7 +20,7 @@ import numpy as np
 import taichi as ti
 
 from arm.tryon.assets import SkinnedMesh
-from arm.tryon.collision_ti import TaichiCollider, ensure_taichi
+from arm.tryon.collision_ti import TaichiCollider, _closest_on_tri, ensure_taichi
 
 DT = 1.0 / 120.0
 SIM_WEIGHT_MAX = 0.6  # ASSETS.md: _SIM_WEIGHT is 0-0.6; larger values are clamped at load
@@ -69,6 +69,7 @@ class ClothSim:
         max_speed: float = 4.0,
         teleport_m: float = 0.25,
         settle_s: float = 0.5,
+        substep_dt: float = DT,
         settle_speed: float = 0.5,
         gravity=GRAVITY,
     ):
@@ -83,7 +84,10 @@ class ClothSim:
         colors = color_edges(edges, n)
         order = np.argsort(colors, kind="stable")
         self.edges = edges[order]
-        self.color_offsets = np.searchsorted(colors[order], np.arange(colors.max() + 2)).tolist()
+        self.color_offsets = [
+            int(v) for v in np.searchsorted(colors[order], np.arange(colors.max() + 2))
+        ]
+        self.n_colors = len(self.color_offsets) - 1
         self.rest = np.linalg.norm(
             mesh.positions[self.edges[:, 0]] - mesh.positions[self.edges[:, 1]], axis=1
         )
@@ -95,13 +99,14 @@ class ClothSim:
         self.damping = float(sim.get("damping", 0.1))
         self.attach, self.max_speed = float(attach), float(max_speed)
         self.settle_s, self.settle_speed = float(settle_s), float(settle_speed)
+        self.substep_dt = float(substep_dt)
         self._since_reset = 0.0
         self.gravity = tuple(float(g) for g in gravity)
         free = self.w > 0
         self.free_idx = np.nonzero(free)[0]
         self.pinned_idx = np.nonzero(~free)[0]
+        self.d_min = np.asarray(d_min, np.float64)
         dm = np.where(free, d_min, -1e9)  # pinned particles are never pushed
-        self.d_min = dm
 
         m = len(self.edges)
         self.x = ti.Vector.field(3, fp, shape=n)
@@ -113,6 +118,11 @@ class ClothSim:
         self.dmf = ti.field(fp, shape=n)
         self.e = ti.Vector.field(2, ti.i32, shape=m)
         self.r = ti.field(fp, shape=m)
+        self.nf = len(self.free_idx)
+        self.fidx = ti.field(ti.i32, shape=max(self.nf, 1))
+        if self.nf:
+            self.fidx.from_numpy(self.free_idx.astype(np.int32))
+        self.bf = ti.field(ti.i32, shape=n)  # cached nearest face per particle (T-71)
         self.e.from_numpy(self.edges)
         self.r.from_numpy(self.rest.astype(self.np_fp))
         self.wf.from_numpy(self.w.astype(self.np_fp))
@@ -121,9 +131,24 @@ class ClothSim:
         self.resets = 0
 
     # ------------------------------------------------------------------ kernels
+    @ti.func
+    def _project(self, c, k):
+        a, b = self.e[c][0], self.e[c][1]
+        wa = 1.0 if self.wf[a] > 0.0 else 0.0
+        wb = 1.0 if self.wf[b] > 0.0 else 0.0
+        if wa + wb > 0.0:
+            d = self.x[a] - self.x[b]
+            ln = d.norm()
+            if ln > 1e-12:
+                corr = k * (ln - self.r[c]) / (ln * (wa + wb)) * d
+                self.x[a] -= wa * corr
+                self.x[b] += wb * corr
+
     @ti.kernel
-    def _predict(self, s: float, dt: float, damp: float, vmax: float, gx: float, gy: float,
-                 gz: float):  # fmt: skip
+    def _substep(self, s: float, dt: float, damp: float, vmax: float, gx: float, gy: float,
+                 gz: float, k: float, att: float):  # fmt: skip
+        """predict -> iters x colours of distance constraints -> attach, in ONE launch: the
+        top-level loops of a kernel run in order with a barrier between them (T-71)."""
         for i in self.x:
             tgt = self.t0[i] * (1.0 - s) + self.t1[i] * s
             self.x_old[i] = self.x[i]
@@ -137,40 +162,52 @@ class ClothSim:
                     v *= vmax / sp
                 self.v[i] = v
                 self.x[i] += v * dt
-
-    @ti.kernel
-    def _edges(self, start: ti.i32, end: ti.i32, k: float):
-        """Project the distance constraints of one colour (no shared vertices)."""
-        for c in range(start, end):
-            a, b = self.e[c][0], self.e[c][1]
-            wa = 1.0 if self.wf[a] > 0.0 else 0.0
-            wb = 1.0 if self.wf[b] > 0.0 else 0.0
-            if wa + wb > 0.0:
-                d = self.x[a] - self.x[b]
-                ln = d.norm()
-                if ln > 1e-12:
-                    corr = k * (ln - self.r[c]) / (ln * (wa + wb)) * d
-                    self.x[a] -= wa * corr
-                    self.x[b] += wb * corr
-
-    @ti.kernel
-    def _attach(self, s: float, a: float):
+        for _ in ti.static(range(self.iters)):
+            for ci in ti.static(range(self.n_colors)):
+                for c in range(self.color_offsets[ci], self.color_offsets[ci + 1]):
+                    self._project(c, k)
         for i in self.x:
             if self.wf[i] > 0.0:
                 tgt = self.t0[i] * (1.0 - s) + self.t1[i] * s
-                self.x[i] += (tgt - self.x[i]) * a * (1.0 - self.wf[i])
+                self.x[i] += (tgt - self.x[i]) * att * (1.0 - self.wf[i])
+
+    @ti.kernel
+    def _from_collider_velocity(self, gv: ti.template(), dt: float):
+        for k in range(self.nf):
+            i = self.fidx[k]
+            self.x[i] = gv[k]
+            self.v[i] = (self.x[i] - self.x_old[i]) / dt
 
     @ti.kernel
     def _to_collider(self, gv: ti.template(), dm: ti.template()):
-        for i in self.x:
-            gv[i] = self.x[i]
-            dm[i] = self.dmf[i]
+        """Only free particles go to the collider (pinned ones are never pushed)."""
+        for k in range(self.nf):
+            i = self.fidx[k]
+            gv[k] = self.x[i]
+            dm[k] = self.dmf[i]
 
     @ti.kernel
-    def _from_collider(self, gv: ti.template()):
-        for i in self.x:
-            if self.wf[i] > 0.0:
-                self.x[i] = gv[i]
+    def _collide_cached(self, bv: ti.template(), fi: ti.template(), fn: ti.template(),
+                        dt: float):  # fmt: skip
+        """Push free particles against the face the exact search found for their target this
+        frame (closest point on that triangle, its normal), then update velocity. O(1) per
+        particle instead of a grid search every substep (T-71)."""
+        for k in range(self.nf):
+            i = self.fidx[k]
+            f = self.bf[i]
+            if f >= 0:
+                tri = fi[f]
+                cp = _closest_on_tri(self.x[i], bv[tri[0]], bv[tri[1]], bv[tri[2]])
+                nrm = fn[f]
+                s = (self.x[i] - cp).dot(nrm)
+                if s < self.dmf[i]:
+                    self.x[i] = cp + self.dmf[i] * nrm
+            self.v[i] = (self.x[i] - self.x_old[i]) / dt
+
+    @ti.kernel
+    def _shift_target(self):
+        for i in self.t0:
+            self.t0[i] = self.t1[i]
 
     @ti.kernel
     def _velocity(self, dt: float):
@@ -189,28 +226,26 @@ class ClothSim:
         self._since_reset = 0.0
         self.resets += 1
 
-    def _collide(self) -> None:
-        c = self.collider
-        if c is None:
-            return
-        self._to_collider(c.gv, c.dmin)
-        c._push(self.n, *c.origin.tolist())
-        self._from_collider(c.gv)
-
-    def step(self, target: np.ndarray, frame_dt: float = 1.0 / 30.0) -> np.ndarray:
+    def step(self, target: np.ndarray, frame_dt: float = 1.0 / 30.0,
+             best_face: np.ndarray | None = None) -> np.ndarray:  # fmt: skip
         """Advance one frame towards ``target`` (V,3) (skinned + pushed positions, model
-        space). The collider's body must already be set for this frame. Returns (V,3)."""
+        space). The collider's body must already be set for this frame. ``best_face`` (V,)
+        = the collider's ``best_faces`` from pushing ``target`` (same face list): substeps
+        then push against those faces (fast path) instead of a full search. Returns (V,3)."""
         target = np.asarray(target, np.float64)
         if self._prev_target is None or np.abs(target - self._prev_target).max() > self.teleport_m:
             self.reset(target)
             return target.astype(np.float32)
-        if self.collider is not None and self.n > self.collider.max_gv:
+        if self.collider is not None and self.nf > self.collider.max_gv:
             raise ValueError("collider max_garment_verts too small for this mesh")
-        self.t0.from_numpy(self._prev_target.astype(self.np_fp))
+        self._shift_target()  # t0 <- previous frame's target, on the device
         self.t1.from_numpy(target.astype(self.np_fp))
-        n_sub = int(np.clip(round(frame_dt / DT), 2, 4))
+        cached = best_face is not None and self.collider is not None
+        if cached:
+            self.bf.from_numpy(np.ascontiguousarray(best_face, np.int32))
+        n_sub = int(np.clip(round(frame_dt / self.substep_dt), 2, 4))
         dt = frame_dt / n_sub
-        damp = (1.0 - self.damping) ** (dt / DT)
+        damp = (1.0 - self.damping) ** (dt / DT)  # damping is defined per 1/120 s
         # soft start: after a reset the speed limit ramps up, so parts held only by edges
         # (e.g. a hood with _SIM_WEIGHT 1) settle instead of dropping (PROGRESS T-70)
         ramp = min(1.0, self._since_reset / self.settle_s) if self.settle_s > 0 else 1.0
@@ -218,13 +253,16 @@ class ClothSim:
         self._since_reset += frame_dt
         for j in range(n_sub):
             s = (j + 1) / n_sub
-            self._predict(s, dt, damp, vmax, *self.gravity)
-            for _ in range(self.iters):
-                for c0, c1 in zip(self.color_offsets[:-1], self.color_offsets[1:], strict=True):
-                    self._edges(c0, c1, self.k_iter)
-            self._attach(s, self.attach)
-            self._collide()
-            self._velocity(dt)
+            self._substep(s, dt, damp, vmax, *self.gravity, self.k_iter, self.attach)
+            c = self.collider
+            if c is None:
+                self._velocity(dt)
+            elif cached:
+                self._collide_cached(c.bv, c.fi, c.fn, dt)
+            else:
+                self._to_collider(c.gv, c.dmin)
+                c._push(self.nf, *c.origin.tolist())
+                self._from_collider_velocity(c.gv, dt)
         self._prev_target = target.copy()
         out = self.x.to_numpy()
         out[self.pinned_idx] = target[self.pinned_idx]  # exact (no fp round trip)

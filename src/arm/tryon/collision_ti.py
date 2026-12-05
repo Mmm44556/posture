@@ -135,6 +135,7 @@ class TaichiCollider:
         self.total = ti.field(ti.i32, shape=())
         self.gv = ti.Vector.field(3, fp, shape=max_garment_verts)
         self.dmin = ti.field(fp, shape=max_garment_verts)
+        self.bestf = ti.field(ti.i32, shape=max_garment_verts)  # nearest face of the last push
         self.fi.from_numpy(faces.astype(np.int32))
         self.origin = np.zeros(3)
 
@@ -252,6 +253,7 @@ class TaichiCollider:
         for i in range(n):
             v = self.gv[i]
             dmin = self.dmin[i]
+            last_f = -1
             for _ in range(self.iters):
                 ci = ti.floor((v - origin) * inv, ti.i32)
                 best_d = 1e9
@@ -262,6 +264,7 @@ class TaichiCollider:
                     best_d, best_f, best_p = self._scan(v, ci, self.rings, best_d, best_f, best_p)
                 if best_f == 2147483647 or best_d > self.rings * self.cell:
                     break  # nothing provably nearest within the search radius: leave as is
+                last_f = best_f
                 nrm = self.fn[best_f]
                 s = (v - best_p).dot(nrm)
                 if s < dmin:
@@ -269,6 +272,12 @@ class TaichiCollider:
                 else:
                     break
             self.gv[i] = v
+            self.bestf[i] = last_f
+
+    def best_faces(self, n: int) -> np.ndarray:
+        """(n,) int32 nearest face (index in this collider's face list, -1 = none within
+        MAX_DIST) found by the last ``push`` / ``_push``, per garment vertex."""
+        return self.bestf.to_numpy()[:n]
 
     def push(self, garment_verts: np.ndarray, d_min: np.ndarray) -> np.ndarray:
         """Push posed garment vertices (V,3) out of the current body. Returns (V,3) float32."""

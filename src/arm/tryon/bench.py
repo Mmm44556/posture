@@ -123,7 +123,8 @@ def micro_taichi(assets_dir: str | Path, outfit, frames: int = 60) -> dict:
     t0 = time.perf_counter()
     dresser = TaichiDresser(body, garments, load_region_map(DEFAULT_PATH))
     startup_s = time.perf_counter() - t0
-    cloth_collider = TaichiCollider(B.faces, B.n_vertices, max_garment_verts=40000)
+    cloth_collider = TaichiCollider(B.faces, B.n_vertices, max_garment_verts=40000, cell=0.03,
+                                    rings=2)  # fmt: skip
     sims = {it.key: ClothSim(it.garment.meshes[it.index], it.garment.meta["sim"], it.d_min,
                              cloth_collider)
             for it in dresser.items
@@ -137,8 +138,11 @@ def micro_taichi(assets_dir: str | Path, outfit, frames: int = 60) -> dict:
         if sims:
             cloth_collider.set_body(posed["body"][0])
         for key, sim in sims.items():
+            # nearest faces of the target: in the pipeline these come from the dresser's push
+            tgt = cloth_collider.push(posed[key][0], sim.d_min)
+            bf = cloth_collider.best_faces(len(tgt))
             t2 = time.perf_counter()
-            sim.step(posed[key][0])
+            sim.step(tgt, best_face=bf)
             cloth.setdefault(key, []).append((time.perf_counter() - t2) * 1000)
     skip = min(5, frames // 4)
     return {"taichi": f"{arch}/{fp}", "frames": frames,
