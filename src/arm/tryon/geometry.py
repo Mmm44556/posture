@@ -109,54 +109,86 @@ def closest_point_on_triangles(
 class MeshProximity:
     """Exact closest-point queries on a fixed triangle mesh.
 
-    Candidate triangles come from a KD-tree on triangle centroids; the search radius is grown
-    until the bound ``best_dist + max_tri_radius <= kth_centroid_dist`` proves optimality.
+    Every triangle is covered by a barycentric lattice of sample points (spacing ``spacing``),
+    indexed by a KD-tree. Any point of a triangle lies within ``cover`` (= longest sub-edge
+    / sqrt(3)) of one of its samples, so once ``best <= kth_sample_dist - cover`` no
+    unvisited triangle can be closer: the result is exact, not approximate.
     """
 
-    def __init__(self, verts: np.ndarray, faces: np.ndarray):
+    def __init__(self, verts: np.ndarray, faces: np.ndarray, spacing: float = 0.01):
         self.verts = np.asarray(verts, dtype=np.float64)
         self.faces = np.asarray(faces, dtype=np.int64)
         tri = self.verts[self.faces]  # (F,3,3)
-        self.centroids = tri.mean(axis=1)
-        self.radius = float(np.linalg.norm(tri - self.centroids[:, None], axis=2).max())
-        self.tree = cKDTree(self.centroids)
+        edges = np.linalg.norm(tri[:, [1, 2, 0]] - tri, axis=2)  # (F,3)
+        longest = edges.max(axis=1)
+        nsub = np.maximum(1, np.ceil(longest / spacing)).astype(np.int64)
+        self.cover = float((longest / nsub).max() / np.sqrt(3.0)) + 1e-12
+        samples, owner = [], []
+        for n in np.unique(nsub):
+            fidx = np.nonzero(nsub == n)[0]
+            i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing="ij")
+            keep = (i + j) <= n
+            bary = np.stack([n - i[keep] - j[keep], i[keep], j[keep]], axis=1) / n  # (S,3)
+            pts = np.einsum("sk,fkc->fsc", bary, tri[fidx])  # (Fn,S,3)
+            samples.append(pts.reshape(-1, 3))
+            owner.append(np.repeat(fidx, len(bary)))
+        self.samples = np.concatenate(samples)
+        self.owner = np.concatenate(owner)
+        self.tree = cKDTree(self.samples)
+
+    def _eval(self, pts, r_idx, f_flat, best_d, best_f, best_p, best_b, rows_map):
+        """Evaluate (row, face) candidate pairs and keep the per-row minimum."""
+        if len(r_idx) == 0:
+            return
+        tri = self.verts[self.faces[f_flat]]
+        q = pts[rows_map[r_idx]]
+        cp, bary = closest_point_on_triangles(q, tri[:, 0], tri[:, 1], tri[:, 2])
+        d = np.linalg.norm(cp - q, axis=1)
+        order = np.lexsort((d, r_idx))
+        first = np.ones(len(order), bool)
+        first[1:] = r_idx[order][1:] != r_idx[order][:-1]
+        pick = order[first]
+        tgt = rows_map[r_idx[pick]]
+        better = d[pick] < best_d[tgt]
+        sel = tgt[better]
+        best_d[sel] = d[pick][better]
+        best_f[sel] = f_flat[pick][better]
+        best_p[sel] = cp[pick][better]
+        best_b[sel] = bary[pick][better]
+
+    @staticmethod
+    def _unique_pairs(rows: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        key = np.unique(rows.astype(np.int64) * (1 << 32) + faces.astype(np.int64))
+        return key >> 32, key & ((1 << 32) - 1)
 
     def query(self, points: np.ndarray, k: int = 16) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Returns (closest (N,3), distance (N,), face index (N,)) and stores barycentrics in
-        ``self.last_bary`` (N,3)."""
+        ``self.last_bary`` (N,3).
+
+        Stage 1: faces of the k nearest samples give an upper bound ``best``.
+        Stage 2 (rows not yet proven): every face with a sample within ``best + cover``.
+        """
         pts = np.asarray(points, dtype=np.float64)
         n = len(pts)
         best_d = np.full(n, np.inf)
         best_f = np.zeros(n, np.int64)
         best_p = np.zeros((n, 3))
         best_b = np.zeros((n, 3))
-        todo = np.arange(n)
-        nf = len(self.faces)
-        while todo.size:
-            kk = min(k, nf)
-            cd, ci = self.tree.query(pts[todo], k=kk)
-            cd = cd.reshape(len(todo), kk)
-            ci = ci.reshape(len(todo), kk)
-            rep = np.repeat(todo, kk)
-            fidx = ci.ravel()
-            tri = self.verts[self.faces[fidx]]
-            cp, bary = closest_point_on_triangles(pts[rep], tri[:, 0], tri[:, 1], tri[:, 2])
-            d = np.linalg.norm(cp - pts[rep], axis=1).reshape(len(todo), kk)
-            j = np.argmin(d, axis=1)
-            rows = np.arange(len(todo))
-            dmin = d[rows, j]
-            better = dmin < best_d[todo]
-            sel = todo[better]
-            flat = rows[better] * kk + j[better]
-            best_d[sel] = dmin[better]
-            best_f[sel] = fidx[flat]
-            best_p[sel] = cp[flat]
-            best_b[sel] = bary[flat]
-            if kk >= nf:
-                break
-            proven = best_d[todo] + self.radius <= cd[:, -1]
-            todo = todo[~proven]
-            k *= 4
+        kk = min(k, len(self.samples))
+        sd, si = self.tree.query(pts, k=kk)
+        sd = sd.reshape(n, kk)
+        rows, faces = self._unique_pairs(np.repeat(np.arange(n), kk), self.owner[si.ravel()])
+        ident = np.arange(n)
+        self._eval(pts, rows, faces, best_d, best_f, best_p, best_b, ident)
+        todo = np.nonzero(best_d > sd[:, -1] - self.cover)[0]
+        if todo.size:
+            balls = self.tree.query_ball_point(pts[todo], best_d[todo] + self.cover)
+            lens = np.fromiter((len(b) for b in balls), np.int64, len(balls))
+            flat = np.fromiter((i for b in balls for i in b), np.int64, int(lens.sum()))
+            rows, faces = self._unique_pairs(
+                np.repeat(np.arange(len(todo)), lens), self.owner[flat]
+            )
+            self._eval(pts, rows, faces, best_d, best_f, best_p, best_b, todo)
         self.last_bary = best_b
         return best_p, best_d, best_f
 

@@ -20,6 +20,8 @@
 
 ## 待人工決定
 （loop 遇到驗收條件疑義或需要決策時寫在這裡）
+- **T-14.b 胸圍定義**：`measure_definitions` 寫「frontal silhouette width of the torso at spine_03 − 7 cm」。照字面實作（該高度包含 x=0 的切面輪廓寬度）量到 0.409 m，基準值是 0.291 m，差 117 mm。試過 5 種定義（中心輪廓、區域 0/1 的三角形 all/any、主要關節為 spine 的頂點、軀幹權重門檻 0.5–0.99 搭配高度 1.10–1.32 m），17 個狀態中最好的最大誤差是 8.7 mm（門檻 3 mm）。另一個線索：`raw` 中 BS_arm_girth 對胸圍沒有影響，但切面寬度會變 5 mm，所以原始工具一定有排除手臂，方法不明。**需要**：原始檢測腳本（`blender_lib/tryon_assets`）裡胸圍的實際算法，或同意改用其他定義並重算 `raw`。
+- **T-14.c 穿模驗收對純 LBS 不成立**：BS_thigh_girth=+1 時，黑色寬褲在所有動作都是 0.91%（跟 ASSETS.md 的檢測一致），三條褲子在 leg_l_forward_45 約 1.0–1.2%；中性體型是 0%，所以門檻是 0.5%。這是素材的大腿 morph 不夠寬，不是實作問題。我把它放到 T-21（碰撞推出）之後再驗；如果碰撞後仍不過，需要美術修大腿 morph（已加入素材待修清單 A11）。
 
 ## 素材待修清單（交給美術）
 - A1 外套立領綁在 head，改綁 neck_01 / spine_03
@@ -29,6 +31,17 @@
 - A6 鞋子焊接頂點、左右共用材質
 - A7 底色貼圖改 JPEG/WebP
 - 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
+- A11 褲子（尤其黑色寬褲）的 `BS_thigh_girth` morph 不夠寬：+1 時大腿穿模 0.9–1.2%
+- A12 帽 T 的 `_SIM_WEIGHT` 最大 1.0（文件寫 0–0.6），請確認是否故意
+
+---
+
+## 2026-12-05  T-14.a 體型參數套用與量測  [x]（T-14.b [!]、T-14.c 待 T-21）
+- 做了什麼：`core/shape_basis.py`（讀 body_shape_basis.json、`joint_offsets`、線性量測模型）；`Rig.with_rest_positions`（依新的關節位置重算局部平移與 IBM，支援整體縮放）；`tryon/shape.py`（`apply_shape`：頂點與法線 morph、關節位移、縮放、範圍檢查）；`tryon/measure.py`（6 個量測；切面寬度取「包含中心線的那一圈輪廓」，全部向量化）；`tools/shape_penetration_report.py`（8 個參數 ±1 × 9 個動作 × 8 件衣服，多程序平行）。`MeshProximity` 改寫：三角形上撒格點取樣，覆蓋半徑有上界，兩階段（kNN 先取上限，再做球形範圍查詢），結果仍然精確。
+- 量測定義（用 `raw` 擬合出來的，寫在 `measure.py` 常數）：腰線 = spine_02 − 2.75 cm、臀線 = pelvis − 8.25 cm，都相對於（套用體型後的）關節，所以 BS_leg_length 抬高軀幹時量測線會跟著移動。
+- 量測數字：17 個狀態（基準 + 8 參數 ±1），shoulder/leg/arm 誤差 0，waist 最大 2.33 mm，hip 最大 1.06 mm。chest 照字面定義差 117 mm（→ T-14.b）。穿模報表 1,224 組量測 33 秒（12 核）；最差的是 BS_thigh_girth=+1（見待人工決定）。最近點查詢：外套 9k 點 0.2 秒，跟 trimesh 一致（差 < 5e-7 m，從不比 trimesh 遠）。
+- 問題與處理：T-14 拆成 a/b/c（PLAN 已更新，原驗收條件保留不動）。chest 試了 5 種定義都沒過，標 BLOCKED。穿模條件對純 LBS 不成立，延到 T-21 之後。
+- 下一輪注意事項：T-15、T-20 可以開始。T-20 用新版 `MeshProximity`，建立 0.02 秒、9k 點查詢 0.2 秒，遠低於 2 秒門檻。
 
 ---
 

@@ -50,10 +50,25 @@
 - 做什麼：依人體 `_REGION` 每個編號的頂點所屬主要關節與位置，推斷名稱（對應 `garment.json` 的 coverage 名稱：torso_upper、torso_lower、upperarm_l…、neck、thigh_l、calf_l、foot_l…），輸出 `assets_meta/region_map.json`（不放進 `assets/`）。
 - 驗收：16 個編號都有名稱；每件衣服 coverage 中的名稱都能在對照表找到；產出一張 PNG 把各區域上色以便人工確認 `[HUMAN]`。
 
-### [ ] T-14 體型參數套用
+### [~] T-14 體型參數套用（已拆成 T-14.a / b / c，原驗收條件不變）
 - deps：T-12
 - 做什麼：`apply_shape(weights)`：頂點 morph + 關節 `joint_delta_gltf` + 重算 IBM；可選整體縮放 `global_scale`。
 - 驗收：對每個參數 ±1，量測值（依 `measure_definitions` 自行實作量測）與 `body_shape_basis.json` 的 `raw` 一致（誤差 < 3 mm）；套用體型後擺 `rom_poses` 各動作，衣服穿模比例不超過該動作中性體型時的 1.5 倍 + 0.5 個百分點。
+
+#### [x] T-14.a 套用與量測（自動化部分）
+- deps：T-12
+- 做什麼：`apply_shape`、6 個量測函式、穿模報表工具 `tools/shape_penetration_report.py`。
+- 驗收：原 T-14 驗收第一句中 shoulder/waist/hip/leg/arm 這 5 個量測，±1 時與 `raw` 一致（< 3 mm）。
+
+#### [!] T-14.b 胸圍量測定義
+- deps：T-14.a
+- 做什麼：讓 `chest_width` 也符合原 T-14 驗收（±1 時 < 3 mm）。
+- 驗收：同原 T-14 驗收第一句（chest_width）。BLOCKED：見 PROGRESS「待人工決定」。
+
+#### [ ] T-14.c 套用體型後的穿模
+- deps：T-14.a, T-21
+- 做什麼：碰撞推出完成後，重新跑 `tools/shape_penetration_report.py`，並把它寫成測試。
+- 驗收：同原 T-14 驗收第二句（衣服穿模比例不超過該動作中性體型時的 1.5 倍 + 0.5 個百分點）。
 
 ### [ ] T-15 素材快取與焊接
 - deps：T-10

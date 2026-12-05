@@ -150,6 +150,37 @@ class Rig:
         """(...,J,4,4) = world @ ibm: maps bind-pose vertices to posed vertices."""
         return world @ self.ibm
 
+    def rest_world(self) -> np.ndarray:
+        """(J,4,4) rest-pose world matrices."""
+        return self.fk()
+
+    def with_rest_positions(self, positions: np.ndarray, scale: float = 1.0) -> Rig:
+        """New rig whose rest joints sit at ``positions`` (J,3, world, before ``scale``).
+
+        Rest rotations/scales are kept; local translations and inverse bind matrices are
+        recomputed so that world @ ibm = I at rest. ``scale`` uniformly scales the skeleton
+        about the world origin (feet at y=0 stay on the floor).
+        """
+        target = np.asarray(positions, dtype=np.float64) * scale
+        rest_t = self.rest_t.copy()
+        world = np.empty((self.n, 4, 4))
+        root_tf = self.root_transform
+        for j in self.order:
+            p = int(self.parents[j])
+            parent_w = root_tf if p == -1 else world[p]
+            rest_t[j] = (np.linalg.inv(parent_w) @ np.append(target[j], 1.0))[:3]
+            world[j] = parent_w @ trs_matrix(rest_t[j], self.rest_r[j], self.rest_s[j])
+        return Rig(
+            name=self.name,
+            names=list(self.names),
+            parents=self.parents.copy(),
+            rest_t=rest_t,
+            rest_r=self.rest_r.copy(),
+            rest_s=self.rest_s.copy(),
+            ibm=np.linalg.inv(world),
+            root_transform=root_tf.copy(),
+        )
+
     def differences(self, other: Rig, atol: float = 1e-6) -> list[str]:
         """Human-readable mismatches against ``other`` (empty list = identical)."""
         if self.names != other.names:
