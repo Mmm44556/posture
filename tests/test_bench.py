@@ -63,3 +63,12 @@ def test_micro_taichi_reports_paths():
     m = micro_taichi(ASSETS, ["top_tee_white_01", "bottom_jeans_blue_01"], frames=8)
     assert m["skin_collide_ms"]["n"] > 0 and m["skin_collide_ms"]["p50"] > 0
     assert any(k.startswith("top_tee_white_01/") for k in m["cloth_ms"])
+
+
+def test_vision_group_uses_wall_stage_when_logged():
+    from arm.tryon.bench import summarize
+
+    old = {"person": True, "stages_ms": {"pose": 14.0, "segment": 19.0}}
+    new = {"person": True, "stages_ms": {"pose": 14.0, "segment": 19.0, "vision": 20.0}}
+    assert summarize([old] * 5, skip=0)["groups"]["vision"]["p50"] == 33.0  # summed
+    assert summarize([new] * 5, skip=0)["groups"]["vision"]["p50"] == 20.0  # wall time

@@ -30,7 +30,7 @@ from arm.core.landmarks import N_LANDMARKS, Landmarks
 
 _H_LATEST, _H_CONSUMED, _H_EOS, _H_PID, _H_BEAT, _H_CLOSED = range(6)
 _HEADER_BYTES = 64
-_META = 8  # float64: seq, frame_id, ts, has_lm, has_mask, pose_ms, seg_ms, spare
+_META = 8  # float64: seq, frame_id, ts, has_lm, has_mask, pose_ms, seg_ms, vision_ms
 _LM = N_LANDMARKS * 7
 
 
@@ -203,7 +203,7 @@ class FrameRing:
             if occluders is not None:
                 np.copyto(self._mask[i], np.clip(occluders * 255.0 + 0.5, 0, 255).astype(np.uint8))
             m[1:] = [frame_id, timestamp_ms, landmarks is not None, occluders is not None,
-                     t.get("pose", 0.0), t.get("segment", 0.0), 0.0]  # fmt: skip
+                     t.get("pose", 0.0), t.get("segment", 0.0), t.get("vision", 0.0)]  # fmt: skip
             m[0] = seq
         with self._locks[0]:
             self._header[_H_LATEST] = seq
@@ -226,7 +226,8 @@ class FrameRing:
                                float(m[2]), int(m[1]))  # fmt: skip
             occ = self._mask[i].astype(np.float32) / 255.0 if m[4] else None
             return FramePacket(seq, int(m[1]), float(m[2]), self._img[i].copy(), lm, occ,
-                               {"pose": float(m[5]), "segment": float(m[6])})  # fmt: skip
+                               {"pose": float(m[5]), "segment": float(m[6]),
+                                "vision": float(m[7])})  # fmt: skip
 
     def read_latest(self, after_seq: int = 0) -> FramePacket | None:
         """Newest frame if it is newer than ``after_seq``, else None (marks it consumed)."""

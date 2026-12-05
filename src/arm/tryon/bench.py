@@ -18,7 +18,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-# SPEC 1 budget (ms per frame). Groups are sums of logged stages.
+# SPEC 1 budget (ms per frame). Groups are sums of logged stages; a group with a ``wall`` stage
+# logged (pose and segmentation overlap since T-84: "vision") uses that wall time instead.
+WALL = {"vision": "vision"}
 BUDGET = {
     "vision": (("pose", "segment"), 33.0),
     "main": (("filter", "retarget", "place", "dress"), 5.0),
@@ -86,12 +88,18 @@ def summarize(logs: list[dict], skip: int = 10) -> dict:
     stages = {n: stats(r["stages_ms"][n] for r in rows if n in r["stages_ms"]) for n in names}
     person = [r for r in rows if r.get("person")]
     groups = {}
-    for g, (members, budget) in BUDGET.items():
-        s = stats(sum(r["stages_ms"].get(m, 0.0) for m in members) for r in person)
+
+    def group_ms(r, g):
+        st = r["stages_ms"]
+        if g in WALL and WALL[g] in st:
+            return st[WALL[g]]
+        return sum(st.get(m, 0.0) for m in BUDGET[g][0])
+
+    for g, (_, budget) in BUDGET.items():
+        s = stats(group_ms(r, g) for r in person)
         s.update(budget_ms=budget, ok=bool(s.get("p95", np.inf) <= budget))
         groups[g] = s
-    lat = stats(sum(r["stages_ms"].get(m, 0.0) for g in BUDGET.values() for m in g[0])
-                + DISPLAY_MS for r in person)  # fmt: skip
+    lat = stats(sum(group_ms(r, g) for g in BUDGET) + DISPLAY_MS for r in person)
     lat["budget_ms"] = LATENCY_BUDGET_MS
     lat["ok"] = bool(lat.get("p95", np.inf) < LATENCY_BUDGET_MS)
     lat["note"] = "sum of stage times + one 60 Hz refresh; sync pipeline, no prediction"

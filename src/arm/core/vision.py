@@ -17,6 +17,22 @@ from arm.config import Config
 from arm.core.shm import FrameRing
 
 
+def vision_step(pose, seg, rgb, ts: float, frame_id: int):
+    """Pose and segmentation of one frame, segmentation inference overlapping pose (T-84).
+    Returns (landmarks or None, occluders (H,W) float32, timings ms: pose, segment, vision).
+    ``vision`` is the wall time of both; ``segment`` is the inference + assembly time."""
+    t0 = time.perf_counter()
+    fut = seg.submit(rgb, ts)
+    lm = pose.process(rgb, ts, frame_id)
+    t_pose = (time.perf_counter() - t0) * 1000
+    probs = fut.result()
+    t = time.perf_counter()
+    occ = seg.assemble(probs, rgb.shape[:2], *((lm.image, lm.visibility) if lm else ()))
+    t_end = time.perf_counter()
+    t_seg = seg.last_run_ms + (t_end - t) * 1000
+    return lm, occ, {"pose": t_pose, "segment": t_seg, "vision": (t_end - t0) * 1000}
+
+
 def vision_main(ring: FrameRing, cfg: Config, source: str, start_frame: int = 0,
                 realtime: bool = False, loop: bool = False) -> None:  # fmt: skip
     """Worker entry point (runs in process A)."""
@@ -50,13 +66,8 @@ def vision_main(ring: FrameRing, cfg: Config, source: str, start_frame: int = 0,
             _, ts, rgb = fr
             fid = start_frame + i
             i += 1
-            t = time.perf_counter()
-            lm = pose.process(rgb, ts, fid)
-            t_pose = (time.perf_counter() - t) * 1000
-            t = time.perf_counter()
-            occ = seg.occluders(rgb, ts, *((lm.image, lm.visibility) if lm else ()))
-            t_seg = (time.perf_counter() - t) * 1000
-            if ring.write(fid, ts, rgb, lm, occ, {"pose": t_pose, "segment": t_seg}) < 0:
+            lm, occ, timings = vision_step(pose, seg, rgb, ts, fid)
+            if ring.write(fid, ts, rgb, lm, occ, timings) < 0:
                 return  # closed while waiting
         if not ring.closed:
             ring.set_eos()

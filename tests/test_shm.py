@@ -30,14 +30,16 @@ def ring():
 
 def test_roundtrip(ring):
     occ = np.linspace(0, 1, H * W, dtype=np.float32).reshape(H, W)
-    seq = ring.write(7, 233.5, _frame(9), _lm(3.0), occ, {"pose": 12.0, "segment": 1.5})
+    seq = ring.write(
+        7, 233.5, _frame(9), _lm(3.0), occ, {"pose": 12.0, "segment": 1.5, "vision": 12.5}
+    )
     p = ring.read_latest()
     assert (p.seq, p.frame_id, p.timestamp_ms) == (seq, 7, 233.5) == (1, 7, 233.5)
     assert (p.image == 9).all()
     np.testing.assert_array_equal(p.landmarks.world, 3.0)
     np.testing.assert_array_equal(p.landmarks.image, 3.5)
     np.testing.assert_allclose(p.occluders, occ, atol=0.5 / 255 + 1e-6)
-    assert p.timings_ms == {"pose": 12.0, "segment": 1.5}
+    assert p.timings_ms == {"pose": 12.0, "segment": 1.5, "vision": 12.5}
     ring.write(8, 240.0, _frame(1))
     q = ring.read_latest(p.seq)
     assert q.landmarks is None and q.occluders is None

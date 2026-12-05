@@ -122,3 +122,74 @@ def test_mediapipe_on_rendered_body():
     assert (cls[h // 4 - 60 : h // 4 + 20, w // 2 - 20 : w // 2 + 20] == S.FACE_SKIN).mean() > 0.5
     assert (cls[int(0.70 * h) : int(0.75 * h), int(0.43 * w)] == S.CLOTHES).mean() > 0.8
     assert cls[10, 10] == S.BACKGROUND
+
+
+# ---------------------------------------------------------------- T-84: work resolution
+POSE_MODEL = ROOT / "models" / "pose_landmarker_full.task"
+
+
+@needs_model
+@pytest.mark.skipif(not POSE_MODEL.is_file(), reason="pose model not downloaded")
+@pytest.mark.parametrize("name", ["rest", "raise_r", "raise_l", "two_people"])
+def test_work_resolution_matches_full_resolution(name):
+    """Occluders smoothed at 256 px vs at camera resolution (the pre-T-84 path): IoU >= 0.95
+    over two frames (EMA included), hands included."""
+    from arm.core.pose import MediaPipePose
+
+    rgb = cv2.cvtColor(cv2.imread(str(ROOT / f"fixtures/rendered/{name}.jpg")), cv2.COLOR_BGR2RGB)
+    with MediaPipePose(ROOT / "models", "full", num_poses=1) as mp:
+        lm = mp.process(rgb, 0.0)
+    assert lm is not None
+    shifted = np.roll(rgb, 12, axis=1)  # second frame differs: the EMA must agree too
+    with (Segmenter(ROOT / "models", every_n=1, work_size=None) as full,
+          Segmenter(ROOT / "models", every_n=1, work_size=256) as low):  # fmt: skip
+        for k, img in enumerate((rgb, shifted)):
+            a = full.occluders(img, 33.0 * k, lm.image, lm.visibility)
+            b = low.occluders(img, 33.0 * k, lm.image, lm.visibility)
+            assert b.shape == a.shape and b.dtype == np.float32
+            assert 0.0 <= b.min() and b.max() <= 1.0
+            ia, ib = a > 0.5, b > 0.5
+            assert ia.sum() > 1000
+            assert (ia & ib).sum() / (ia | ib).sum() >= 0.95, (name, k)
+
+
+def test_work_resolution_hand_circle_scaled():
+    """At a reduced work size the hand circle covers the same camera pixels."""
+    probs, lm, vis = _synthetic_arm()
+    full = Segmenter(every_n=1, infer=lambda rgb, ts: probs, work_size=None)
+    low = Segmenter(every_n=1, infer=lambda rgb, ts: probs, work_size=120)
+    img = np.zeros((H, W, 3), np.uint8)
+    a = full.occluders(img, 0.0, lm, vis) > 0.5
+    b = low.occluders(img, 0.0, lm, vis) > 0.5
+    assert a.sum() > 200
+    assert (a & b).sum() / (a | b).sum() > 0.9
+
+
+def test_vision_step_overlaps_segmentation_with_pose():
+    """Segmentation inference runs while pose runs; same mask as the sequential path."""
+    import time
+
+    from arm.core.vision import vision_step
+
+    probs, lm, vis = _synthetic_arm()
+
+    def slow_infer(rgb, ts):
+        time.sleep(0.05)
+        return probs
+
+    class SlowPose:
+        def process(self, rgb, ts, fid):
+            time.sleep(0.05)
+
+            class L:
+                image, visibility = lm, vis
+
+            return L()
+
+    img = np.zeros((H, W, 3), np.uint8)
+    seq = Segmenter(every_n=1, infer=lambda rgb, ts: probs).occluders(img, 0.0, lm, vis)
+    with Segmenter(every_n=1, infer=slow_infer) as seg:
+        _, occ, t = vision_step(SlowPose(), seg, img, 0.0, 0)
+    np.testing.assert_array_equal(occ, seq)
+    assert t["pose"] >= 45 and t["segment"] >= 45
+    assert t["vision"] < 0.8 * (t["pose"] + t["segment"])  # overlapped, not summed

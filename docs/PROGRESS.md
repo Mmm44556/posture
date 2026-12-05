@@ -46,6 +46,27 @@
 
 ---
 
+## 2026-12-05  T-84 分割效能  [x]
+- 做了什麼：
+  - `Segmenter`：模型照樣吃完整相機畫面，只讀遮擋需要的三個通道（頭髮、臉部皮膚、身體皮膚，零複製 view），用 INTER_LINEAR 縮到短邊 256 後做 EMA（`cv2.accumulateWeighted`）。手部圓形、相加、clip 都在 256 做，最後只把遮罩放大一次。`work_size=None` 保留原本的全解析度行為當對照；`probabilities()` 仍回傳全解析度 6 通道（測試與工具用）。
+  - 分割推論與姿態並行：`Segmenter.submit()` 在工作執行緒跑推論（MediaPipe 推論期間釋放 GIL），`core/vision.py` 的 `vision_step()` 先送分割、再跑姿態、最後組合遮罩。視覺程序和同步管線（`TryOnPipeline.step`）共用這個函式。
+  - 記錄新的 `vision` 階段（兩者合起來的 wall time），也寫進 ring 的 meta（原本的 spare 欄位）。bench 的 vision 預算組有 `vision` 階段時用它，舊紀錄仍然相加。
+- 測試：`test_segment.py` 新增：
+  - 四張渲染圖（含手部，用真的姿態模型）兩幀含 EMA，跟全解析度版本的遮擋 IoU ≥ 0.95。
+  - 低解析度時手部圓形涵蓋同樣的相機像素。
+  - `vision_step` 確實並行（wall time < 0.8 × 兩者相加），而且遮罩跟依序執行的結果完全相同。
+  - `test_bench.py`：vision 組改用 wall time；`test_shm.py`：meta 帶 `vision`。
+- 量測數字（M4 Pro，1080×1920，`make bench`）：
+  - segment p50 20 → 10 ms，p95 39 → 21 ms（模型每 2 幀跑一次；推論本身約 19 ms，推論之後的處理從約 16 ms 降到約 1.5 ms）。
+  - vision（wall）p50 18.8 ms，p95 21.6 ms（預算 33，原本相加是 p95 34.5）。
+  - 渲染圖遮擋 IoU 0.98–0.99。
+- 問題與處理：
+  - 先把畫面縮小再送進模型，會讓結果變動太大（256 px 時頭髮/臉 IoU 約 0.92；512 px 有兩張低於 0.95），因為模型內部縮成 256×256 的取樣方式不同。改成不動模型輸入。
+  - INTER_AREA 在非整數倍縮小時比全解析度還慢（42 ms），改用 INTER_LINEAR；遮罩本身已經是從 256 放大的平滑圖，不會有鋸齒問題。
+- 下一輪注意事項：main 組（dress 為主）p95 15 ms 仍超過 5 ms 預算，這屬於 T-81.b（D-17：單獨量測 ≤ 6 ms 可容忍），管線內是跟渲染共用 GPU 的結果。
+
+---
+
 ## 2026-12-05  T-82 長時間運轉  [~]
 - 做了什麼：
   - `core/capture.py`：`ReconnectingSource` 包住相機。讀取失敗就關掉，每 0.5 s 重開；斷線期間 `read()` 回傳 None（不是串流結束），frame id 和時間戳跨重連保持遞增。`open_source(reconnect=True)` 只包 webcam。

@@ -26,7 +26,7 @@ from arm.core.pose import MediaPipePose
 from arm.core.retarget import Retargeter
 from arm.core.segment import Segmenter
 from arm.core.shm import FramePacket, FrameRing
-from arm.core.vision import VisionProcess, Watchdog
+from arm.core.vision import VisionProcess, Watchdog, vision_step
 from arm.tryon.assets import load_body, load_garment
 from arm.tryon.compositor import Compositor
 from arm.tryon.dress import Dresser
@@ -136,10 +136,8 @@ class TryOnPipeline:
     def step(self, frame_id: int, ts: float, rgb: np.ndarray) -> tuple[np.ndarray, FrameLog]:
         """Synchronous: vision stages here, then ``apply``."""
         log = FrameLog(frame_id, round(ts, 3))
-        with log.stage("pose"):
-            lm = self.pose.process(rgb, ts, frame_id)
-        with log.stage("segment"):
-            fg = self.segmenter.occluders(rgb, ts, *((lm.image, lm.visibility) if lm else ()))
+        lm, fg, timings = vision_step(self.pose, self.segmenter, rgb, ts, frame_id)
+        log.stages_ms.update({k: round(v, 3) for k, v in timings.items()})
         return self.apply(rgb, lm, fg, log), log
 
     def step_packet(self, pkt: FramePacket) -> tuple[np.ndarray, FrameLog]:
