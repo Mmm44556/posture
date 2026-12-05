@@ -151,7 +151,7 @@
 - 做什麼：`tools/make_synthetic_fixtures.py`：FK 動作 → 33 點（world + 投影到假相機的 image 座標），可加雜訊、遮擋（visibility 0）；存成 `fixtures/synthetic/*.json`。包含 `rom_poses` 全部動作、隨機動作 200 組、連續動作序列 10 段。
 - 驗收：fixture 載入後與產生參數一致；文件說明 landmark ↔ 關節的對應方式。
 
-### [ ] T-36 [HUMAN] 真人錄影 fixtures
+### [~] T-36 [HUMAN] 真人錄影 fixtures
 - deps：T-30
 - 做什麼：`tools/record_fixture.py`（錄影 + 同步存 MediaPipe 結果）。人工錄 3 段（SPEC 5）。
 - 驗收：`[HUMAN]` 影片存在 `fixtures/real/`，README 記錄拍攝條件。loop 只負責寫好工具並在 PROGRESS 請人工錄製。

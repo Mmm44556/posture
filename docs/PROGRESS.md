@@ -17,6 +17,7 @@
 - [x] T-02：把 `封存.zip` 解壓到 `assets/`（2026-12-05 確認 `assets/body/`、`assets/garments/` 已在）
 - [ ] 設定 `.claude/settings.json` 權限，讓無人值守 loop 不會每輪停下等確認（見 README 步驟 4）
 - [ ] 安裝 Claude Code CLI（`claude` 目前不在 PATH，`loop.sh` 需要它）
+- [ ] T-36：用 `uv run python tools/record_fixture.py --name front_slow`（以及 `turn_side`、`fast_raise`）錄 3 段真人影片，各 20–30 秒，並在 `fixtures/real/README.md` 記錄拍攝條件。第一次執行時終端機會詢問相機權限。
 
 ## 待人工決定
 （loop 遇到驗收條件疑義或需要決策時寫在這裡）
@@ -35,6 +36,16 @@
 - 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
 - A11 褲子（尤其黑色寬褲）的 `BS_thigh_girth` morph 不夠寬：+1 時大腿穿模 0.9–1.2%
 - A12 帽 T 的 `_SIM_WEIGHT` 最大 1.0（文件寫 0–0.6），請確認是否故意
+
+---
+
+## 2026-12-05  T-36 [HUMAN] 真人錄影 fixtures  [~]
+- 做了：
+  - `tools/record_fixture.py`：錄影片（未鏡像），同時存每幀 MediaPipe 結果（主角和所有偵測）。來源可以是 webcam 或既有影片；有預覽視窗（鏡像），按 q 或 Esc 提前結束；相機或模型缺少時回報清楚錯誤。
+  - `fixtures/real/README.md`：3 段要錄的內容和要記錄的拍攝條件。
+- 測試：`tests/test_record_fixture.py`，2 項，用影片來源跑，不碰相機。
+- 狀態 [~]：工具完成，錄影本身是 [HUMAN]，已加到「待人工處理」。
+- 下一輪注意事項：下一個任務是 T-40 retarget。T-34（rtmlib，選配）先跳過。
 
 ---
 
