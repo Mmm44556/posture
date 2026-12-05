@@ -90,7 +90,8 @@ class TaichiDresser(Dresser):
     """Drop-in for ``Dresser`` (same ``items`` / ``pose`` / ``mesh`` / ``set_garments``)."""
 
     def __init__(self, body: GltfAsset, garments: list[Garment], region_map: dict[int, str],
-                 max_garment_verts: int = 65536):  # fmt: skip
+                 max_garment_verts: int = 65536, cloth: bool = False,
+                 teleport_deg: float = 60.0):  # fmt: skip
         _, prec = ensure_taichi()
         self.fp = ti.f64 if prec == "f64" else ti.f32
         self.np_fp = np.float64 if prec == "f64" else np.float32
@@ -102,6 +103,10 @@ class TaichiDresser(Dresser):
         self._max_gv = max_garment_verts
         self._groups: dict[bool, tuple[_SkinGroup, list]] = {}
         self._body = body
+        self.cloth = bool(cloth)
+        self.teleport_deg = float(teleport_deg)
+        self._sims: dict = {}
+        self._prev_q: np.ndarray | None = None
         super().__init__(body, garments, region_map)  # binds, then calls set_garments
 
     def set_garments(self, garments: list[Garment]) -> None:
@@ -125,6 +130,16 @@ class TaichiDresser(Dresser):
         total = B.n_vertices + sum(g[0].n for g in self._groups.values())
         self._packed = ti.Vector.field(6, self.fp, shape=total)
         self._frames = 0
+        self._sims = {}
+        if self.cloth and False in self._groups:  # footwear is never simulated
+            from arm.tryon.cloth import ClothSim
+
+            group, items, offs = self._groups[False]
+            for it, a in zip(items, offs[:-1], strict=True):
+                m = it.garment.meshes[it.index]
+                if it.garment.meta.get("sim", {}).get("enabled") and (m.sim_weight > 0).any():
+                    sim = ClothSim(m, it.garment.meta["sim"], it.d_min, self.colliders[False])
+                    self._sims[it.key] = (sim, a)
         self.warmup()
 
     @staticmethod
@@ -133,16 +148,28 @@ class TaichiDresser(Dresser):
         return TaichiCollider(B.faces, B.n_vertices, allowed, max_garment_verts=max_gv,
                               cell=0.03, rings=2)  # fmt: skip
 
+    def _rotation_jump(self, q: np.ndarray) -> float:
+        """Largest per-joint rotation change since the previous frame, degrees."""
+        d = np.abs(np.sum(q * self._prev_q, axis=1)).clip(0.0, 1.0)
+        return float(np.degrees(2.0 * np.arccos(d.min())))
+
     def warmup(self) -> None:
         """Compile every kernel now (rest pose), not on the first live frame. Run a few times:
         Metal finalises pipelines lazily on the first launches after compilation."""
         rest = np.tile([1.0, 0.0, 0.0, 0.0], (self._body.rig.n, 1))
         for _ in range(3):
             self.pose(rest)
+        self._prev_q = None  # the first live frame resets the cloth onto the body
 
-    def pose(self, rotations, collide: bool = True) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-        """Same as ``Dresser.pose``. One host read-back per frame (the packed output)."""
+    def pose(self, rotations, collide: bool = True,
+             dt: float | None = None) -> dict[str, tuple[np.ndarray, np.ndarray]]:  # fmt: skip
+        """Same as ``Dresser.pose``. One host read-back per frame (the packed output).
+        With ``cloth`` (and ``collide``), sim garments are advanced by ``dt`` seconds
+        (default 1/30); a rotation jump > ``teleport_deg`` resets them onto the body."""
         rig = self._body.rig
+        q = np.asarray(rotations, np.float64)
+        reset = self._prev_q is None or self._rotation_jump(q) > self.teleport_deg
+        self._prev_q = q.copy()
         self.S.from_numpy(np.ascontiguousarray(rig.skin_matrices(rig.fk(rotations)), self.np_fp))
         bg = self.body_group
         c0 = self.colliders[False]
@@ -162,6 +189,9 @@ class TaichiDresser(Dresser):
                 group.skin(self.S, c.gv, n)
                 c._push(n, *ORIGIN)
                 group.pack(c.gv, self._packed, off, n)
+                if not foot:
+                    for sim, a in self._sims.values():
+                        sim.step_device(c, a, self._packed, off + a, dt or 1.0 / 30.0, reset)
             else:
                 group.skin(self.S, group.out, n)
                 group.pack(group.out, self._packed, off, n)

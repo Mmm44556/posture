@@ -56,12 +56,19 @@ class PhotoConfig:
 
 
 @dataclass
+class TryonConfig:
+    dress_backend: str = "taichi"  # "taichi" | "numpy" (reference)
+    cloth: bool = True  # PBD cloth for garments with sim.enabled (T-70/T-72)
+
+
+@dataclass
 class Config:
     camera: CameraConfig = field(default_factory=CameraConfig)
     pose: PoseConfig = field(default_factory=PoseConfig)
     filter: FilterConfig = field(default_factory=FilterConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     photo: PhotoConfig = field(default_factory=PhotoConfig)
+    tryon: TryonConfig = field(default_factory=TryonConfig)
     assets_dir: str = "assets"
     models_dir: str = "models"
 

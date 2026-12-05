@@ -226,23 +226,7 @@ class ClothSim:
         self._since_reset = 0.0
         self.resets += 1
 
-    def step(self, target: np.ndarray, frame_dt: float = 1.0 / 30.0,
-             best_face: np.ndarray | None = None) -> np.ndarray:  # fmt: skip
-        """Advance one frame towards ``target`` (V,3) (skinned + pushed positions, model
-        space). The collider's body must already be set for this frame. ``best_face`` (V,)
-        = the collider's ``best_faces`` from pushing ``target`` (same face list): substeps
-        then push against those faces (fast path) instead of a full search. Returns (V,3)."""
-        target = np.asarray(target, np.float64)
-        if self._prev_target is None or np.abs(target - self._prev_target).max() > self.teleport_m:
-            self.reset(target)
-            return target.astype(np.float32)
-        if self.collider is not None and self.nf > self.collider.max_gv:
-            raise ValueError("collider max_garment_verts too small for this mesh")
-        self._shift_target()  # t0 <- previous frame's target, on the device
-        self.t1.from_numpy(target.astype(self.np_fp))
-        cached = best_face is not None and self.collider is not None
-        if cached:
-            self.bf.from_numpy(np.ascontiguousarray(best_face, np.int32))
+    def _advance(self, frame_dt: float, cached: bool) -> None:
         n_sub = int(np.clip(round(frame_dt / self.substep_dt), 2, 4))
         dt = frame_dt / n_sub
         damp = (1.0 - self.damping) ** (dt / DT)  # damping is defined per 1/120 s
@@ -263,6 +247,66 @@ class ClothSim:
                 self._to_collider(c.gv, c.dmin)
                 c._push(self.nf, *c.origin.tolist())
                 self._from_collider_velocity(c.gv, dt)
+
+    # ------------------------------------------------------------------ device path (T-72)
+    @ti.kernel
+    def _load_target(self, gv: ti.template(), bestf: ti.template(), off: ti.i32, shift: ti.i32):
+        for i in self.x:
+            if shift:
+                self.t0[i] = self.t1[i]
+            self.t1[i] = gv[off + i]
+            self.bf[i] = bestf[off + i]
+
+    @ti.kernel
+    def _reset_from_t1(self):
+        for i in self.x:
+            self.x[i] = self.t1[i]
+            self.t0[i] = self.t1[i]
+            self.v[i] = ti.Vector([0.0, 0.0, 0.0])
+
+    @ti.kernel
+    def _write(self, dst: ti.template(), off: ti.i32):
+        """Positions into a packed (pos, normal) field; normals stay the skinned ones."""
+        for i in self.x:
+            p = self.x[i]
+            q = dst[off + i]
+            dst[off + i] = ti.Vector([p[0], p[1], p[2], q[3], q[4], q[5]])
+
+    def step_device(self, collider: TaichiCollider, off: int, packed, packed_off: int,
+                    frame_dt: float = 1.0 / 30.0, reset: bool = False) -> None:  # fmt: skip
+        """Pipeline path: target = ``collider.gv[off:off+n]`` and nearest faces =
+        ``collider.bestf[off:off+n]`` right after the dresser's push (collider body set for
+        this frame); result written into ``packed[packed_off:...]``. No host transfer.
+        ``reset`` (outfit change, tracking jump) snaps the cloth to the target."""
+        first = self._prev_target is None
+        self._load_target(collider.gv, collider.bestf, off, 0 if (reset or first) else 1)
+        if reset or first:
+            self._reset_from_t1()
+            self._prev_target = np.zeros(0)  # marks "initialised" for the device path
+            self._since_reset = 0.0
+            self.resets += 1
+        else:
+            self._advance(frame_dt, cached=True)
+        self._write(packed, packed_off)
+
+    def step(self, target: np.ndarray, frame_dt: float = 1.0 / 30.0,
+             best_face: np.ndarray | None = None) -> np.ndarray:  # fmt: skip
+        """Advance one frame towards ``target`` (V,3) (skinned + pushed positions, model
+        space). The collider's body must already be set for this frame. ``best_face`` (V,)
+        = the collider's ``best_faces`` from pushing ``target`` (same face list): substeps
+        then push against those faces (fast path) instead of a full search. Returns (V,3)."""
+        target = np.asarray(target, np.float64)
+        if self._prev_target is None or np.abs(target - self._prev_target).max() > self.teleport_m:
+            self.reset(target)
+            return target.astype(np.float32)
+        if self.collider is not None and self.nf > self.collider.max_gv:
+            raise ValueError("collider max_garment_verts too small for this mesh")
+        self._shift_target()  # t0 <- previous frame's target, on the device
+        self.t1.from_numpy(target.astype(self.np_fp))
+        cached = best_face is not None and self.collider is not None
+        if cached:
+            self.bf.from_numpy(np.ascontiguousarray(best_face, np.int32))
+        self._advance(frame_dt, cached)
         self._prev_target = target.copy()
         out = self.x.to_numpy()
         out[self.pinned_idx] = target[self.pinned_idx]  # exact (no fp round trip)

@@ -242,7 +242,7 @@
 - 做什麼：調整子步數、平行化。
 - 驗收：`[M4]` 單件 sim 衣服 p95 ≤ 4 ms（`make bench`）。
 
-### [ ] T-72 布料接入管線
+### [x] T-72 布料接入管線
 - deps：T-71, T-81
 - 做什麼：`TaichiDresser` 對 `sim.enabled` 的衣服接上 `ClothSim`：目標和最近面直接取自 dresser 的 collider field（不讀回 host），布料輸出寫進打包輸出，每幀仍只讀回一次；換裝或瞬移時重設。
 - 驗收：管線輸出中，sim 衣服的 `_SIM_WEIGHT = 0` 頂點等於蒙皮位置（< 1e-5 m），sim 頂點跟沒開布料時不同；開關布料可由設定切換；`[M4]` 有 T 恤加寬褲時 main 組 p95 增加 ≤ 4 ms × 件數。

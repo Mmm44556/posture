@@ -82,13 +82,21 @@ class TryOnPipeline:
 
     def __init__(self, cfg: Config, intrinsics: CameraIntrinsics, outfit=DEFAULT_OUTFIT,
                  mirror: bool | None = None, region_map: Path = DEFAULT_PATH,
-                 vision: bool = True, dress_backend: str = "taichi"):  # fmt: skip
+                 vision: bool = True, dress_backend: str | None = None):  # fmt: skip
         self.assets = Path(cfg.assets_dir)
         self.body = load_body(self.assets)
         self._garments: dict = {}
         self.outfit = tuple(outfit)
-        dresser_cls = {"taichi": TaichiDresser, "numpy": Dresser}[dress_backend]
-        self.dresser = dresser_cls(self.body, self._load(self.outfit), load_region_map(region_map))
+        backend = dress_backend or cfg.tryon.dress_backend
+        rmap = load_region_map(region_map)
+        if backend == "taichi":
+            self.dresser = TaichiDresser(self.body, self._load(self.outfit), rmap,
+                                         cloth=cfg.tryon.cloth)  # fmt: skip
+        elif backend == "numpy":
+            self.dresser = Dresser(self.body, self._load(self.outfit), rmap)
+        else:
+            raise ValueError(f"unknown dress backend {backend!r}")
+        self._last_ts: float | None = None
         self.pose = self.segmenter = None
         if vision:  # single-process mode; otherwise process A does pose + segmentation
             self.pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
@@ -161,8 +169,12 @@ class TryOnPipeline:
             log.person = False
             with log.stage("composite"):
                 return self.compositor.composite(rgb, empty, fg)
+        ts = log.timestamp_ms
+        dt = None if self._last_ts is None else float(np.clip((ts - self._last_ts) / 1000,
+                                                              1 / 120, 1 / 15))  # fmt: skip
+        self._last_ts = ts
         with log.stage("dress"):
-            posed = self.dresser.pose(q)
+            posed = self.dresser.pose(q, dt=dt)
         with log.stage("render"):
             self.renderer.set_root(placement.matrix_gl)
             for key, (p, n) in posed.items():

@@ -45,6 +45,20 @@
 
 ---
 
+## 2026-12-05  T-72 布料接入管線  [x]
+### T-72 布料接入管線 — [x]
+- `TaichiDresser(cloth=True)`：衣物組裡 `sim.enabled` 而且有 `_SIM_WEIGHT > 0` 的 mesh 各配一個 `ClothSim`，共用 dresser 的衣物 collider。鞋子不做模擬。
+- `ClothSim.step_device`：推出後直接從 collider 的 `gv` / `bestf` 讀目標和最近面，用快取最近面路徑模擬，結果寫進打包輸出，每幀仍只讀回一次。
+- 重設：換裝、第一個實際幀、單幀關節旋轉跳動 > 60°（在 host 用前後幀的四元數比較，不需要讀回）。
+- `Config.tryon`（`dress_backend = "taichi" | "numpy"`、`cloth = true`），可用 `--set tryon.cloth=false` 關閉。`TryOnPipeline` 依 packet 時間戳算 dt（夾在 1/120–1/15 s）傳給 `pose(dt=)`；`Dresser.pose` 也接受 `dt`，只是為了介面一致。
+- 測試 `test_dress_ti.py`（新增 3 個，共 13 個通過）：
+  - 開布料時，sim 衣服的固定頂點跟關布料時差 < 1e-5 m，自由頂點確實有變化（> 1 mm）；其他衣服和法向量完全不變；沒有 NaN。
+  - 旋轉跳動會觸發重設。
+  - 管線設定開關有效。
+- **M4 實測**（metal，T 恤 + 黑色寬褲 + 球鞋，單獨量）：dresser p95 5.63 → 9.50 ms，2 件布料增加 3.87 ms，符合 ≤ 4 ms × 件數。
+
+---
+
 ## 2026-12-05  T-71 布料效能  [x]
 ### T-71 布料效能 — [x]
 - 單件布料一幀（metal f32，SPEC 預設：子步 1/120 s，每幀 4 子步，8 次迭代）：T 恤 p95 15.8 ms → **3.06 ms**、黑色寬褲 → **2.83 ms**（預算 4 ms）。

@@ -53,8 +53,10 @@ class Dresser:
         """Change the outfit; bindings are cached per garment id."""
         self.items = [b for g in garments for b in self._bind(g)]
 
-    def pose(self, rotations, collide: bool = True) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-        """Rotations (J,4) -> {"body": (V,3), (V,3)), "<garment>/<i>": ...} in model space."""
+    def pose(self, rotations, collide: bool = True,
+             dt: float | None = None) -> dict[str, tuple[np.ndarray, np.ndarray]]:  # fmt: skip
+        """Rotations (J,4) -> {"body": (V,3), (V,3)), "<garment>/<i>": ...} in model space.
+        ``dt`` is accepted for API parity with ``TaichiDresser`` (no cloth here)."""
         rig, B = self.body.rig, self.body.meshes[0]
         S = rig.skin_matrices(rig.fk(rotations))
         bp, bn = lbs(B.positions, B.joints, B.weights, S, B.normals)
