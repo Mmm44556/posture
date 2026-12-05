@@ -158,10 +158,11 @@ class Renderer:
         self.slots[key].update(positions, normals)
 
     def set_lighting(
-        self, ambient_rgb=(1.0, 1.0, 1.0), ambient: float = 0.6, sun: float = 2.2
+        self, ambient_rgb=(1.0, 1.0, 1.0), ambient: float = 0.6, sun: float = 2.2, sun_rgb=None
     ) -> None:
         self.ambient.color = tuple(float(c) for c in ambient_rgb)
         self.ambient.intensity = float(ambient)
+        self.sun.color = tuple(float(c) for c in (ambient_rgb if sun_rgb is None else sun_rgb))
         self.sun.intensity = float(sun)
 
     # ------------------------------------------------------------------ output

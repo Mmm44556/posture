@@ -45,6 +45,24 @@
 
 ---
 
+## 2026-12-05  T-52 環境光估計  [x]
+- 做了：
+  - `src/arm/tryon/lighting.py`：`LightEstimator`。
+    - 對人以外的區域（每 8 px 取樣）求線性光平均色。
+    - 色度：最大通道 = 1，下限 0.55。
+    - 亮度：除以 ref 0.18，夾在 [0.4, 1.8]。
+    - EMA 平滑（每幀權重 0.1）。
+    - `apply(renderer)` 設定環境光和方向光的顏色與強度。
+  - `Renderer.set_lighting` 新增 `sun_rgb` 參數。
+- 測試：`tests/test_lighting.py`，4 項。
+  - 偏暖、偏冷的色偏偵測。
+  - 排除人的區域。
+  - 亮度步階：第一幀只走 ≤ 11%，60 幀內收斂。
+  - [gpu] 衣服渲染的 R/B 比值：暖光 > 中性 × 1.05、冷光 < 中性 / 1.05。
+- 下一輪注意事項：M5 完成（T-50 golden 待人工）。下一個是 M6 的 T-60 headless 端到端。
+
+---
+
 ## 2026-12-05  T-51 合成器  [x]
 - 做了：`src/arm/tryon/compositor.py` 的 `Compositor`。
   - 前景遮罩：高斯羽化（預設 4 px）+ EMA 時間平滑。
