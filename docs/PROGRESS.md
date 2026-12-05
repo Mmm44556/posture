@@ -38,6 +38,25 @@
 
 ---
 
+## 2026-12-05  T-32 分割  [x]
+- 做了：`src/arm/core/segment.py`。
+  - 類別常數（0 背景、1 頭髮、2 身體皮膚、3 臉部皮膚、4 衣服、5 其他）。
+  - `read_model_labels`：讀 tflite 內嵌的 labels.txt。
+  - 手部區域遮罩：圓心是手腕和三個指根的平均，半徑 = 1.8 × 掌長，最小 12 px，只在圓的外框內計算。
+  - `Segmenter`：MediaPipe ImageSegmenter VIDEO 模式、每 N 幀跑一次（預設 2）、機率用 EMA 時間平滑、輸出遮擋遮罩 = 頭髮 + 臉 + 手。
+- 測試：`tests/test_segment.py`，6 項。
+  - 常數與模型 metadata 一致。
+  - 合成手臂類別圖：手部遮罩只在手腕附近，前臂和上臂的皮膚不算進去，也不包含非皮膚像素。
+  - 手腕不可見時遮罩為空。
+  - 降頻：6 幀只跑 3 次模型。
+  - EMA 數值正確。
+  - 遮擋遮罩能組合頭髮、臉、手。
+  - 在渲染圖上實際跑模型：臉、牛仔褲、背景的類別正確。
+- 觀察：渲染圖中沒有貼圖的白色上衣被分成「身體皮膚」。真實衣服應該不會這樣，等 T-36 真人錄影再確認。
+- 下一輪注意事項：M3 剩 T-34（選配）和 T-36（[HUMAN]）。下一個任務是 M4 的 T-40 retarget。
+
+---
+
 ## 2026-12-05  T-31 MediaPipe 姿態後端  [x]
 - 做了：
   - `src/arm/core/pose.py`：`MediaPipePose`（Tasks PoseLandmarker，VIDEO 模式，num_poses=2，時間戳不遞增時自動 +1 ms，模型缺檔時提示 fetch_models）、`SubjectLock`（主角鎖定）。
