@@ -38,6 +38,23 @@
 
 ---
 
+## 2026-12-05  T-33 濾波與預測  [x]
+- 做了：
+  - `src/arm/core/filters.py`：`OneEuroFilter`（向量化，每個點用自己的速度決定 cutoff）、`predict(ms)`（上限 60 ms）、低 visibility（< 0.5）沿用上一幀並把 cutoff 乘 0.3、`LatencyEstimator`（EMA）。
+  - config 新增 `filter` 區段。
+- 調參（30 fps 合成資料）：world min_cutoff 0.2 Hz、beta 6、d_cutoff 0.5 Hz；image 的 beta 是 13，因為正規化座標中 1 m 約等於 0.47。
+
+  | 項目 | 結果 |
+  |---|---|
+  | 靜止 + 5 mm 雜訊 | 抖動降 76%（2 mm 雜訊 81%，10 mm 雜訊 70.5%） |
+  | 等速 0.2 / 0.5 / 1.0 m/s 延遲 | 1.49 / 0.84 / 0.51 幀 |
+  | 預測 33 ms、50 ms | 誤差小於不預測的 0.6 倍 |
+
+- 測試：`tests/test_filters.py`，16 項。另外涵蓋不規則時間間隔、重複時間戳、遮擋時沿用上一幀、預測上限。
+- 下一輪注意事項：實際 MediaPipe 的雜訊大小要等 T-36 真人錄影再確認，到時可能要重調 beta。下一個任務是 T-35 合成 fixtures（deps T-11，T-31 測試需要用）。
+
+---
+
 ## 2026-12-05  T-30 FrameSource  [x]
 - 做了：
   - `src/arm/core/capture.py`：`VideoSource`（loop、realtime）、`ImageSequenceSource`、`WebcamSource`、`open_source`（`webcam[:N]`、影片、資料夾）、`CameraIntrinsics`（from_hfov、K、scaled、save/load）、`CameraUnavailableError`。

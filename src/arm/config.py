@@ -31,6 +31,18 @@ class PoseConfig:
 
 
 @dataclass
+class FilterConfig:
+    """One Euro parameters (see arm.core.filters for units and tuning)."""
+
+    world_min_cutoff: float = 0.2
+    world_beta: float = 6.0
+    image_min_cutoff: float = 0.2
+    image_beta: float = 13.0
+    d_cutoff: float = 0.5
+    predict: bool = True  # extrapolate by the measured pipeline latency (<= 60 ms)
+
+
+@dataclass
 class DisplayConfig:
     mirror: bool = True  # applied once, at final display only
     fullscreen: bool = True
@@ -47,6 +59,7 @@ class PhotoConfig:
 class Config:
     camera: CameraConfig = field(default_factory=CameraConfig)
     pose: PoseConfig = field(default_factory=PoseConfig)
+    filter: FilterConfig = field(default_factory=FilterConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     photo: PhotoConfig = field(default_factory=PhotoConfig)
     assets_dir: str = "assets"
