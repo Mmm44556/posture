@@ -23,8 +23,7 @@
 - **T-14.b 胸圍定義**：`measure_definitions` 寫「frontal silhouette width of the torso at spine_03 − 7 cm」。照字面實作（該高度包含 x=0 的切面輪廓寬度）量到 0.409 m，基準值是 0.291 m，差 117 mm。試過 5 種定義（中心輪廓、區域 0/1 的三角形 all/any、主要關節為 spine 的頂點、軀幹權重門檻 0.5–0.99 搭配高度 1.10–1.32 m），17 個狀態中最好的最大誤差是 8.7 mm（門檻 3 mm）。另一個線索：`raw` 中 BS_arm_girth 對胸圍沒有影響，但切面寬度會變 5 mm，所以原始工具一定有排除手臂，方法不明。**需要**：原始檢測腳本（`blender_lib/tryon_assets`）裡胸圍的實際算法，或同意改用其他定義並重算 `raw`。
 - ~~T-14.c 穿模驗收對純 LBS 不成立~~（已解決：碰撞推出後通過）**原記錄**：BS_thigh_girth=+1 時，黑色寬褲在所有動作都是 0.91%（跟 ASSETS.md 的檢測一致），三條褲子在 leg_l_forward_45 約 1.0–1.2%；中性體型是 0%，所以門檻是 0.5%。這是素材的大腿 morph 不夠寬，不是實作問題。我把它放到 T-21（碰撞推出）之後再驗；如果碰撞後仍不過，需要美術修大腿 morph（已加入素材待修清單 A11）。
 
-- **T-22.b 手肘彎 120° 的疊穿**：`elbows_flex_120` 下，帽 T 穿在外套內穿出 2.857%（光線比例；排除 A5 的 neck 光線後），白 T 穿在外套內穿出 1.321%，門檻是 0.5%。其他 7 個動作、14 個組合全部 < 0.5%。原因：手肘內側 LBS 讓身體和袖子體積塌陷，碰撞推出把外套袖子頂點推了最多 52 mm（白 T 26 mm），袖子三角形被拉長後切進內層。這跟 D-11 膝蓋摺疊面是同一類問題，逐點推出解決不了，要靠布料模擬、修正 blendshape，或美術調手肘權重（A2）。**需要決定**：(a) 接受成已知限制並定容忍值（例如極端動作 ≤ 3%），或 (b) 保持 [!]，等 M5 布料模擬或素材修正後再驗。
-- **（同上）2026-12-05 補記**：T-22.b 先以 strict xfail 加回歸鎖定，數字變好時測試會提醒更新。
+- **T-22.b 手肘彎 120° 的疊穿**：`elbows_flex_120` 下，帽 T 穿在外套內穿出 2.857%（光線比例；排除 A5 的 neck 光線後），白 T 穿在外套內穿出 1.321%，門檻是 0.5%。其他 7 個動作、14 個組合全部 < 0.5%。原因：手肘內側 LBS 讓身體和袖子體積塌陷，碰撞推出把外套袖子頂點推了最多 52 mm（白 T 26 mm），袖子三角形被拉長後切進內層。這跟 D-11 膝蓋摺疊面是同一類問題，逐點推出解決不了，要靠布料模擬、修正 blendshape，或美術調手肘權重（A2）。**需要決定**：(a) 接受成已知限制並定容忍值（例如極端動作 ≤ 3%），或 (b) 保持 [!]，等 M5 布料模擬或素材修正後再驗。測試目前用 strict xfail 加回歸鎖定；數字變好時測試會失敗，提醒更新。
 
 ## 素材待修清單（交給美術）
 - A1 外套立領綁在 head，改綁 neck_01 / spine_03
@@ -36,6 +35,22 @@
 - 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
 - A11 褲子（尤其黑色寬褲）的 `BS_thigh_girth` morph 不夠寬：+1 時大腿穿模 0.9–1.2%
 - A12 帽 T 的 `_SIM_WEIGHT` 最大 1.0（文件寫 0–0.6），請確認是否故意
+
+---
+
+## 2026-12-05  T-30 FrameSource  [x]
+- 做了：
+  - `src/arm/core/capture.py`：`VideoSource`（loop、realtime）、`ImageSequenceSource`、`WebcamSource`、`open_source`（`webcam[:N]`、影片、資料夾）、`CameraIntrinsics`（from_hfov、K、scaled、save/load）、`CameraUnavailableError`。
+  - `src/arm/core/calibration.py`：棋盤格校正。
+  - `tools/calibrate_camera.py`。
+  - config 新增 `camera.intrinsics_path`。
+- 時間戳：影片用 `CAP_PROP_POS_MSEC`（PTS），沒有 PTS 時用幀號/fps。實測 mp4v、MJPG 都正好是 i×100 ms（10 fps）。loop 時幀號繼續累加，時間戳也單調遞增。
+- 測試（`tests/test_capture.py`，15 項，<1 秒）：
+  - OpenCV 寫出的測試影片讀回，幀數、時間戳、RGB 順序都正確，且沒有鏡像。
+  - loop、realtime 節拍、壞檔與缺檔的錯誤訊息、圖片序列。
+  - WebcamSource 用假的 capture 測「打不開」和「backend 丟例外」，兩者都回報 `CameraUnavailableError`，訊息提示權限和 `--source`。測試不碰真相機，避免無人值守時跳出權限詢問。
+  - 用已知 K 合成 12 張棋盤格照片，校正回 fx、fy 誤差 < 2%，主點誤差 < 10 px，RMS < 0.5 px。
+- 下一輪注意事項：真相機的實測屬於 [HUMAN]（之後 T-71 之類整合時再做）。下一個任務是 T-33 濾波。
 
 ---
 

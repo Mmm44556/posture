@@ -19,6 +19,7 @@ class CameraConfig:
     height: int = 1080
     fps: int = 30
     hfov_deg: float = 60.0  # used to estimate intrinsics when uncalibrated
+    intrinsics_path: str = ""  # JSON from tools/calibrate_camera.py; "" = estimate from hfov
 
 
 @dataclass

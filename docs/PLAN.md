@@ -121,7 +121,7 @@
 
 ## M3 視覺管線
 
-### [ ] T-30 FrameSource
+### [x] T-30 FrameSource
 - deps：T-01
 - 做什麼：SPEC 4.1 三種來源 + 內參估算 + `tools/calibrate_camera.py`。
 - 驗收：用程式產生的測試影片（OpenCV 寫入）讀回幀數與時間戳正確；`WebcamSource` 在無相機環境回報清楚錯誤，不當掉。
