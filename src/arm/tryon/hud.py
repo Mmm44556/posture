@@ -19,8 +19,8 @@ ACCENT = (255, 196, 0)  # RGB
 
 def load_thumbnails(assets_dir: str | Path, index: Sequence[dict],
                     thumbs_dir: str | Path | None = None) -> dict[str, np.ndarray]:  # fmt: skip
-    """RGB thumbnails per garment id: rendered ones (T-63) if present, else the asset
-    preview. Missing images are skipped (the tile then shows its name only)."""
+    """RGBA thumbnails per garment id: rendered ones (T-63, ``tools/make_thumbnails.py``) if
+    present, else the asset preview. Missing images are skipped (the tile shows its name)."""
     out = {}
     for g in index:
         cands = []
@@ -29,10 +29,14 @@ def load_thumbnails(assets_dir: str | Path, index: Sequence[dict],
         if g.get("preview"):
             cands.append(Path(assets_dir) / "garments" / g["preview"])
         for p in cands:
-            img = cv2.imread(str(p), cv2.IMREAD_COLOR) if p.is_file() else None
-            if img is not None:
-                out[g["id"]] = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-                break
+            img = cv2.imread(str(p), cv2.IMREAD_UNCHANGED) if p.is_file() else None
+            if img is None:
+                continue
+            if img.ndim == 2:
+                img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+            code = cv2.COLOR_BGRA2RGBA if img.shape[2] == 4 else cv2.COLOR_BGR2RGBA
+            out[g["id"]] = cv2.cvtColor(img, code)
+            break
     return out
 
 
@@ -61,7 +65,9 @@ def draw_menu(img: np.ndarray, tiles: Sequence[Tile], worn: set[str],
             tw, tht = max(1, int(th.shape[1] * s)), max(1, int(th.shape[0] * s))
             small = cv2.resize(th, (tw, tht), interpolation=cv2.INTER_AREA)
             ox, oy = x0 + (x1 - x0 - tw) // 2, y0 + (y1 - y0 - tht) // 2
-            img[oy : oy + tht, ox : ox + tw] = small
+            a = small[..., 3:4].astype(np.float32) / 255.0
+            dst = img[oy : oy + tht, ox : ox + tw]
+            dst[:] = (small[..., :3] * a + dst * (1 - a) + 0.5).astype(np.uint8)
         else:
             _text(img, t.id.split("_")[1], (x0 + 4, (y0 + y1) // 2), 0.4)
         color = ACCENT if t.id in worn else (200, 200, 200)

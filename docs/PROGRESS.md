@@ -45,6 +45,15 @@
 
 ---
 
+## 2026-12-05  T-63 衣服縮圖產生  [x]
+### T-63 衣服縮圖產生 — [x]
+- `tryon/thumbnails.py`：衣服穿在 rest 姿勢的身體上（有碰撞），身體當深度遮擋，所以衣服內側看不到。`framing` 依包圍盒自動取景（hfov 30°，填滿 85%，轉 15°），背景透明（RGBA）。鞋子只拍左腳那隻，轉 −45° 拍外側 3/4 視角，因為一雙並排會太小、難以辨認。
+- `tools/make_thumbnails.py` 輸出到 `reports/thumbnails/<id>.png`（不進 git）。`hud.load_thumbnails` 優先用這些縮圖，沒有才用素材的 preview；選單繪製改成依 alpha 混合。
+- 測試 `test_thumbnails.py`：取景會把點雲完整放進畫面且填滿；8 件衣服都輸出 256×256 RGBA，覆蓋率介於 0.08 和 0.9 之間（實測 0.20–0.31），且有明暗變化（std > 4），表示有打光、不是剪影。
+- 目視（scratchpad 拼圖）：8 張都清楚可辨。白色球鞋的鞋面和鞋底之間有一圈縫隙，看起來是素材問題，要請美術確認。
+
+---
+
 ## 2026-12-05  T-62 視窗、鍵盤、手勢選單  [~]
 ### T-62 視窗、鍵盤、手勢選單 — [~]（剩 `[HUMAN]` 實機操作）
 - `tryon/wardrobe.py` `Wardrobe`：每個 slot 一件，outer 可以不穿。提供 cycle、select（點正在穿的 outer 就脫掉）、toggle_outer，`outfit` 依 layer 由內而外排列。
