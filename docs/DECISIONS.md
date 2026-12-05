@@ -79,6 +79,18 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **合成**：只在衣服 alpha 的 bounding box 加 margin 內運算；前景 EMA 以未模糊的遮罩在全畫面維護（`cv2.accumulateWeighted`），羽化在 ROI 內做。因為模糊是線性的，「EMA 後再模糊」等於「模糊後再 EMA」，`composite` 和 `composite_reference` 共用同一個狀態。陰影用半解析度模糊；前景羽化維持全解析度（半解析度會讓最大差到 14）。
 - **拍照（T-90）**：`PhotoClient` 只用標準庫 urllib（不新增依賴）。送出前依序檢查：`photo.enabled`、本次訪客已同意、端點必須是 http(s)；任何一項不成立都在編碼影像和開連線之前就丟例外。結果只留在記憶體；設了 `save_dir` 才存檔，超過 `retention_h` 自動刪除。畫面上 P 拍照，第一次會出現同意畫面（Y / N）；畫面中沒人超過 5 秒就撤回同意，下一位要重新同意。
 
+## D-19 改走「做法 A」：Python 核心 + Unity 前端（2026-12-05 使用者決定，取代 D-02 與 D-07 的渲染部分）
+- **分工**：
+  - Python（`src/arm/core/`）保留相機、姿態（MediaPipe）、分割、濾波、retarget、體型求解、ring buffer、監控。`core/` 維持純 Python，不 import `tryon/`，也不依賴任何 Unity 套件。
+  - Unity（Unity 6 + URP）取代 `src/arm/tryon/` 的蒙皮、碰撞、布料、渲染、shader 合成、HUD/UI。`tryon/` 的 Python 實作保留作為 headless 參考與測試對照，不再是正式顯示路徑。
+- **相機只由 Python 開啟**。畫面、姿勢、遮罩都帶同一個 ring buffer 的 `seq` 與時間戳，Unity 依 `seq` 配對，確保三者是同一幀。
+- **傳輸格式**（細節在 M3/M4 實作時寫進 SPEC）：
+  - 姿勢：localhost UDP，每幀一個 JSON 封包：`seq`、`t`（秒）、根節點位置、各關節局部旋轉。旋轉沿用專案慣例 `[w,x,y,z]`，位置單位公尺，都是 glTF 座標（右手、Y 上、面向 +Z、左側 +X）。Unity 端統一轉換：旋轉 `new Quaternion(x, -y, -z, w)`，位置 `(-x, y, z)`（glTFast 匯入時把 x 軸取反），並以往返測試驗證。
+  - 畫面與遮罩：**檔案型 mmap** `/tmp/armirror.ring`（Python `np.memmap` 寫、C# `MemoryMappedFile.CreateFromFile` 讀）。不用 `multiprocessing.SharedMemory`：它在 macOS 底層是 POSIX `shm_open`，C# 的 `MemoryMappedFile` 在非 Windows 平台不能用名稱開啟。既有的 `FrameRing`（D-15）保留給 Python 行程之間使用。
+- **鏡像**：仍只在最後顯示時套用一次（Unity 背景用 UV 翻轉、場景相機同步翻轉），追蹤與 retarget 一律在未鏡像的相機座標進行。
+- **其他限制不變**：授權必須可商用、不用 SMPL 系列、影像只在本機處理（mmap 檔放 `/tmp`，不上傳）、`core/` 不 import `tryon/`、Python 新程式要有測試並通過 `make check`。
+- **授權**：Unity Editor/Runtime 依 Unity 服務條款可商用（Personal 版有營收門檻，商用前確認方案）；glTFast（`com.unity.cloud.gltfast`）Apache-2.0。之後新增的 Unity 套件同樣列入下面的依賴表。
+
 ---
 
 ## 依賴授權表
@@ -100,6 +112,8 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 | hatchling | — | 建置後端 | MIT | 僅建置 |
 | rtmlib（選配） | 未安裝 | RTMPose/RTMW 推論 | Apache-2.0 | T-34 時安裝並重新檢查；權重訓練資料授權需另行確認 |
 | onnxruntime（選配） | 未安裝 | rtmlib 後端 | MIT | 同上 |
+| Unity 6（6000.6.12f1）+ URP 17.6.0 | — | 前端渲染、合成、UI（D-19） | Unity 服務條款（可商用） | 不在 Python 依賴樹，`check_licenses.py` 不檢查 |
+| glTFast（com.unity.cloud.gltfast） | M1 安裝時填 | Unity 匯入 glb | Apache-2.0 | |
 
 值得注意的間接依賴：`certifi` 是 MPL-2.0（檔案層級的弱 copyleft，未修改原始碼可商用）；mediapipe 會帶入 matplotlib（PSF）與 sounddevice（MIT，內含 PortAudio）。
 

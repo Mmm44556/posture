@@ -14,7 +14,7 @@
 6. `docs/DECISIONS.md`：已定案的決策，不要推翻；新決策追加在最後
 
 ## 硬性限制（違反任何一條都算任務失敗）
-- **只用 Python**。runtime 不得依賴 Unity、Godot、Unreal 或任何非 Python 引擎。重運算放 Taichi kernel 或 numpy 向量化。
+- **`core/` 維持純 Python；前端可用 Unity**（D-19）。`src/arm/core/` 不得依賴 Unity、Godot、Unreal 或任何非 Python 引擎，重運算放 Taichi kernel 或 numpy 向量化。蒙皮、碰撞、布料、渲染、合成、UI 可由 Unity 前端（Unity 6 + URP）負責，與 Python 之間只透過本機傳輸（UDP JSON 姿勢、檔案型 mmap 畫面／遮罩）溝通。相機只由 Python 開啟。
 - **開發機是 Mac M4 / 48GB / Apple Silicon**，沒有 CUDA。不得引入只能跑 CUDA 的依賴到 runtime 路徑。
 - **授權必須可商用**。不得使用 SMPL/SMPL-X/MANO 系列模型檔，或任何輸出 SMPL 參數再轉 mesh 的模型；不得使用 CC-BY-NC / 研究限定授權的模型或權重。新增任何依賴前，先確認授權並記錄到 `docs/DECISIONS.md` 的依賴表。
 - **所有功能都要能 headless 執行與測試**：輸入可以是影片檔或 landmark JSON，輸出可以是 PNG/MP4/JSON。需要真相機、真螢幕、真人的驗收標成 `[HUMAN]`，loop 不能自行勾選。
@@ -40,6 +40,8 @@ tools/             開發工具（下載模型、錄製 fixture、bench）
 reports/           產出報告（不進 git，golden 圖例外）
 ```
 `core/` 不得 import `tryon/`。之後會有其他產品共用 `core/`。
+
+Unity 前端專案（D-19）在 `/Users/mark/Unity/Postrue tracking`（Unity 6000.6.12f1 + URP），是**獨立的 git repo**，C# 的修改 commit 在那邊；Editor 操作透過 MCP for Unity（127.0.0.1:6400）。
 
 ## 座標系與單位（容易出錯，務必遵守）
 - 素材是 glTF：**Y 軸朝上、公尺、角色面向 +Z、角色左側在 +X**（`*_l` 關節 x > 0）。
