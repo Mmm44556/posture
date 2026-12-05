@@ -122,6 +122,19 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **MakeHuman 角色不開碰撞**：MPFB 會刪掉衣服底下的皮膚，衣服內側沒有身體可以碰。碰撞功能保留（人體綁定在靜止姿勢時最近的三角形，`d_min = clamp(0.5·d0, 2, 8 mm)`，同 Python），只給衣服底下人體完整的情況用。這是對 Python 的簡化：Python 每幀重找最近三角形。
 - **限制**：法線沿用蒙皮後的法線（同 Python），布料大幅擺動時光影會跟形狀有些不一致。
 
+## D-23 Unity 的環境光由 Python 估計、放在姿勢封包裡（2026-12-06）
+- **估計留在 Python**：`LightEstimator`（T-52）從 `tryon/lighting.py` 移到 `core/lighting.py`（純 numpy），tryon 只保留套用到 pygfx 的 `apply`。理由：
+  - Python 本來就有完整的相機畫面；
+  - Unity 不必再對整張貼圖做一次縮減（GPU 讀回或 compute）；
+  - 之後其他產品也能共用。
+- **傳輸**：姿勢封包多一個可選欄位 `light = [r, g, b, intensity]`（線性色、最亮通道為 1；強度相對 `ref_luma`，範圍 0.4–1.8；已經過 EMA 平滑）。協定版本仍是 1：舊的讀取端會忽略它，沒有這個欄位的封包也能解碼。`--no-light` 或 `bridge.light=false` 關閉。
+- **套用**（`CameraLight`）：
+  - 平行光顏色 = 估計色，強度 = `baseSun × intensity`（`baseSun` 預設取場景原本的強度）。
+  - 環境光改成 Flat，值 = `baseAmbient × 色 × intensity`（`baseAmbient` 0.25，約等於原本 skybox 環境光的亮度）。
+  - 顏色在線性空間算好後轉成 sRGB 再設定，因為 Unity 的 Light.color 是 sRGB。
+  - 收到第一個估計之前場景維持原樣；L 鍵切換，關掉時還原。
+- **和 Python 一樣用整張畫面**（`LightEstimator.update(rgb)`，不扣掉人），所以穿白衣服的人會讓估計偏亮。之後要扣掉人的話，分割結果已經在 `vision_step` 裡。
+
 ---
 
 ## 依賴授權表

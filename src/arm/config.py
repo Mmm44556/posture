@@ -75,6 +75,7 @@ class BridgeConfig:
     ring_slots: int = 4
     mask: bool = True  # occluder mask (hair, face, hands) in the frame alpha (M5)
     mask_feather_px: float = 4.0
+    light: bool = True  # ambient light estimate in the pose packet (D-23)
 
 
 @dataclass

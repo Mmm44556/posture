@@ -49,6 +49,22 @@
 
 ---
 
+## 2026-12-06  Unity 前端：環境光（D-23）  [x]
+- 做了什麼：
+  - `core/lighting.py`（從 tryon 移過來）。
+  - `arm-unity stream` 在每個封包放 `light`（`--no-light` 可關）。
+  - 封包欄位為可選，舊封包照樣能解碼。
+  - Unity：`PosePacket.light`、`PoseApplier.LastLight`、`CameraLight`（平行光 + Flat 環境光，L 鍵）。
+  - 兩邊的 fixture 都重新產生過（封包多了 `light: []`）。
+- 量測數字：
+  - Python 封包 / 串流測試全部通過；e2e 測試確認 MediaPipe 實際跑出來的 `light` 最亮通道為 1、強度在 0.4–1.8 之間。
+  - Unity EditMode 21/21 通過。
+  - Play + bench 影片：估計值 `[0.778, 0.918, 1.000, 1.80]`（影片背景偏冷、很亮），平行光和環境光都跟著改變。
+- 問題與處理：第一次試 `baseAmbient` 0.4 時衣服過曝，改成 0.25（約等於原本 skybox 環境光）。
+- 下一輪注意事項：
+  - 真實房間的觀感要 `[HUMAN]` 用真相機看。
+  - 估計用整張畫面（同 Python），穿白衣會偏亮。
+
 ## 2026-12-06  Unity 前端：PBD 布料（D-22）  [x]
 - 做了什麼：
   - `ClothSolver`：Python `ClothSim` 的 Burst 移植。

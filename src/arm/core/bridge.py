@@ -11,6 +11,9 @@ left side at +X, metres, quaternions ``[w, x, y, z]``):
 - ``root_p`` (3,) / ``root_q`` (4,): model -> renderer camera space transform
   (``Placement.matrix_gl``: camera at the origin looking along -Z, Y up, X right).
 - ``cam``: ``[width, height, fx, fy, cx, cy]`` pixels, unmirrored camera intrinsics.
+- ``light`` (optional, D-23): ``[r, g, b, intensity]`` ambient light estimated from the frame
+  (``core.lighting``): linear colour with max channel 1, intensity relative to ``ref_luma``.
+  Empty when not estimated; readers that predate it ignore it (same protocol version).
 
 The front end (Unity + glTFast) converts once on receipt; glTFast imports glTF by negating X,
 so a point ``(x, y, z)`` becomes ``(-x, y, z)`` and a rotation ``[w, x, y, z]`` becomes Unity's
@@ -48,6 +51,7 @@ class PosePacket:
     root_p: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (3,) metres
     root_q: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (4,) [w,x,y,z]
     cam: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (6,) w,h,fx,fy,cx,cy
+    light: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (4,) r,g,b,intensity
 
     def to_dict(self) -> dict:
         r = lambda a: np.round(np.asarray(a, np.float64).ravel(), _DECIMALS).tolist()  # noqa: E731
@@ -57,6 +61,7 @@ class PosePacket:
             "rot": r(self.rot) if self.person else [],
             "root_p": r(self.root_p) if self.person else [],
             "root_q": r(self.root_q) if self.person else [], "cam": r(self.cam),
+            "light": r(self.light),
         }  # fmt: skip
 
     def encode(self) -> bytes:
@@ -76,7 +81,8 @@ class PosePacket:
             raise ValueError(f"{len(names)} names but {len(rot)} rotations")
         return cls(int(d["seq"]), float(d["t"]), bool(d["person"]), names, rot,
                    np.asarray(d["root_p"], np.float64), np.asarray(d["root_q"], np.float64),
-                   np.asarray(d["cam"], np.float64))  # fmt: skip
+                   np.asarray(d["cam"], np.float64),
+                   np.asarray(d.get("light", []), np.float64))  # fmt: skip
 
 
 def make_packet(seq: int, timestamp_ms: float, names: list[str], rotations: np.ndarray | None,

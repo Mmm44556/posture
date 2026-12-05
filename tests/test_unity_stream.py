@@ -65,9 +65,10 @@ def test_solver_no_person_resets():
 
 def test_cli_parses_stream():
     a = build_parser().parse_args(["--set", "bridge.port=6000", "stream", "--source", "x.mp4",
-                                   "--loop", "--max-frames", "9", "--no-frames"])  # fmt: skip
+                                   "--loop", "--max-frames", "9", "--no-frames",
+                                   "--no-light"])  # fmt: skip
     assert a.cmd == "stream" and a.loop and a.max_frames == 9 and a.set == ["bridge.port=6000"]
-    assert a.no_frames
+    assert a.no_frames and a.no_light
 
 
 def test_config_bridge_defaults_to_loopback():
@@ -117,6 +118,8 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
     r = rig()
     for name, p in zip(names, pkts, strict=True):
         assert p.person and p.names == list(r.names)
+        assert p.light.shape == (4,) and p.light[:3].max() == pytest.approx(1.0, abs=1e-6)  # D-23
+        assert 0.4 <= p.light[3] <= 1.8
         P = r.joint_positions(p.rot, root=_root(p))  # renderer camera space, Y up
         assert -6 < P[r.idx("pelvis"), 2] < -1  # in front of the camera
         up = {s: P[r.idx(f"hand_{s}"), 1] > P[r.idx(f"upperarm_{s}"), 1] for s in "lr"}

@@ -79,6 +79,7 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                max_frames: int | None = None, sender: PoseSender | None = None,
                quiet: bool = False) -> StreamStats:  # fmt: skip
     """Stream a webcam / video / image directory to Unity until the source ends (or Ctrl-C)."""
+    from arm.core.lighting import LightEstimator
     from arm.core.pose import MediaPipePose
     from arm.core.segment import Segmenter
     from arm.core.vision import vision_step
@@ -92,6 +93,7 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
     pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
                          cfg.pose.lock_lost_frames)  # fmt: skip
     seg = Segmenter(cfg.models_dir) if cfg.bridge.frames and cfg.bridge.mask else None
+    light = LightEstimator() if cfg.bridge.light else None
     solver: PoseSolver | None = None
     ring: FrameMmapWriter | None = None
     stats = StreamStats()
@@ -114,6 +116,9 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
             else:
                 lm = pose.process(rgb, ts, fid)
             pkt = solver(fid, ts, lm)
+            if light is not None:  # whole frame, like the Python app (T-52)
+                st = light.update(rgb)
+                pkt.light = np.array([*st.color, st.intensity], np.float64)
             if ring is not None:  # frame first, then its pose (same seq)
                 ring.write(fid, ts, rgb, alpha)
                 stats.frames_written += 1

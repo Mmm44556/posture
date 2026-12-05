@@ -206,3 +206,15 @@ def test_unity_cloth_fixture_up_to_date():
     assert stored["edges"] == fresh["edges"] and stored["colors"] == fresh["colors"]
     assert stored["resets"] == fresh["resets"] == 2
     np.testing.assert_allclose(stored["expected"], fresh["expected"], atol=1e-6)
+
+
+def test_light_field_roundtrip_and_optional():
+    """D-23: ``light`` [r,g,b,intensity] travels in the packet; packets without it decode."""
+    p = make_packet(3, 100.0, ["a"], np.array([[1.0, 0, 0, 0]]), np.eye(4), np.zeros(6))
+    p.light = np.array([1.0, 0.8, 0.6, 1.2])
+    q = PosePacket.decode(p.encode())
+    np.testing.assert_allclose(q.light, p.light)
+    d = p.to_dict()
+    del d["light"]
+    old = PosePacket.decode(json.dumps(d).encode())
+    assert old.light.shape == (0,)
