@@ -45,6 +45,34 @@
 
 ---
 
+## 2026-12-05  T-80 Benchmark  [x]
+### T-80 Benchmark — [x]（報告已產出，數字不符預算，瓶頸與對策如下，已拆出 T-83 / T-84）
+- `tryon/bench.py`、`tools/bench.py`（`make bench`）：
+  - 用 rendered fixtures 產生 600 幀 1080×1920 直式影片（`reports/bench_input_*.mp4`），跑 sync 管線，前 10 幀暖機不計。
+  - 依 SPEC 1 預算分組統計 p50/p95：vision = pose + segment、main = filter + retarget + place + dress、render + composite、延遲估計 = 各階段相加再加一個 60 Hz 畫面更新。
+  - 另外量 Taichi 微基準（還沒接進管線的路徑）：蒙皮加碰撞、布料一步。
+  - 輸出 `reports/bench.json` 和 `reports/bench.md`，並記錄機器資訊。
+- 測試 `test_bench.py`：統計與預算判斷（合成 log）、fixture 影片、極小規模的端到端執行、Taichi 微基準。
+- **實測（Apple M4 Pro，1080×1920，600 幀，wall 408 s）**
+
+| 組 | p50 | p95 | 預算 |
+|---|---|---|---|
+| vision（pose 13.5 + segment 20.4；p95 52） | 36.3 | 52.4 | 33 |
+| main（dress 473 = numpy 蒙皮加碰撞） | 476 | 497 | 5 |
+| render + composite（render 8.2、composite 152） | 160 | 176 | 10 |
+| 延遲估計 | 689 | 728 | 100 |
+| Taichi metal 蒙皮加碰撞（整套衣服，未接入） | 18.4 | 21.7 | 5 |
+| Taichi 布料，T 恤一幀（未接入） | 15.8 | 16.8 | 4 |
+
+- 瓶頸與對策：
+  1. **dress（numpy）** 是主因：改走 Taichi collider（已有，18 ms）加 Taichi LBS，並在啟動時暖機（第一幀編譯 492 ms）。屬於 **T-81**。
+  2. **composite 152 ms**：全幀 float32 加三次 Gaussian blur。改成只算 ROI、模糊降解析度做，拆出 **T-83**。
+  3. **segment p95 39 ms**：every_n = 2，模型跑的那幀加上全解析度 6 通道 EMA。改在模型解析度平滑，拆出 **T-84**。
+  4. **布料 16 ms**：T-71（子步、迭代次數、顏色數、kernel 合併）。
+  5. 延遲估計是 sync 管線下各階段直接相加；多程序時視覺和主程序可以重疊，SPEC 的預測補償也還沒算進去。
+
+---
+
 ## 2026-12-05  T-34 rtmlib 後端（選配）  [!]
 ### T-34 rtmlib 後端（選配）— [!] 待人工決定授權
 - 沒有實作。rtmlib（Apache-2.0）和 onnxruntime（MIT）的套件本身可以商用，但 RTMPose/RTMW 權重的**訓練資料**授權沒有確認：body7 / wholebody 權重用到的資料集有 COCO（標註 CC BY 4.0，圖片版權分散）、AIC、CrowdPose、MPII、PoseTrack、Halpe 等，其中幾個可能有研究限定條款。DECISIONS 依賴表原本就註明「權重訓練資料授權需另行確認」。依 CLAUDE.md 的授權規則，這需要人來判斷。
