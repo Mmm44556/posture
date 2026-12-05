@@ -49,6 +49,25 @@
 
 ---
 
+## 2026-12-06  Unity 前端：PBD 布料（D-22）  [x]
+- 做了什麼：
+  - `ClothSolver`：Python `ClothSim` 的 Burst 移植。
+  - `GarmentCloth`：BakeMesh 取蒙皮目標 → 解算 → 寫進 MeshRenderer；焊接 UV 接縫；從開口推權重；碰撞可選。
+  - 掛到 MakeHuman 衣服（`avatar.male_casualsuit06`）上，鞋子不模擬。
+  - Python `tools/export_unity_fixture.py` 多產生 `cloth_fixture.json`：8×8 布片、24 幀、含一次 0.3 m 跳動。`tests/test_bridge.py` 檢查它有沒有過期。
+- 量測數字：
+  - Unity EditMode 19/19 通過。
+  - C# 和 Python `ClothSim` 逐幀最大差 0.0005 mm，edge 順序與著色完全相同，重設次數相同（2 次）。
+  - MakeHuman 衣服：3935 頂點焊接成 3708 個粒子，856 個自由，10 色。
+  - 100 幀內插姿勢：被固定的粒子誤差 0 mm；自由粒子最大偏離 48.6 mm；額外拉伸 p95 4.32%（D-17 門檻 10%）；只有第一幀重設。
+  - Play + bench 串流：`LastStepMs` 1.36 ms，最大偏離 19.4 mm。
+- 問題與處理：
+  - MakeHuman 的人體在衣服底下的頂點被刪掉了（8712 頂點），衣服離身體的距離沒有意義（p90 348 mm），所以權重改從開口推，這件衣服也不開碰撞。
+  - 開口共 7 個：領口固定；兩個袖口、上衣下擺、褲管兩個、腰部一圈都自由。腰部那圈藏在上衣裡面，沒有碰撞，極端動作時可能從上衣穿出來，要在 Play 時留意。
+- 下一輪注意事項：
+  - CC0 衣服的 `_SIM_WEIGHT` 還沒有傳到 Unity（glTFast 不匯入自訂屬性），要用時可從 Python 匯出成旁檔。
+  - 布料用的是 SMR 局部空間，所以人在畫面裡整體移動不會帶動布料慣性（同 Python 的模型空間）。
+
 ## 2026-12-06  Unity 前端：MakeHuman 測試角色 + 逐骨 retarget（D-21）  [x]
 - 做了什麼：
   - `armirror-avatar/out/avatar.fbx` 複製到 Unity `Assets/Characters/Avatar/`（原目錄未改）。匯入設定：Humanoid（55 根骨頭對應，沒有紅骨，不需要 Enforce T-Pose）、Scale 1、身高約 1.75 m（Hips 0.923 m）。貼圖抽到 `Textures/`（normal map 已設定類型），材質改成 URP Lit。

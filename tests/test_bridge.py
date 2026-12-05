@@ -189,3 +189,20 @@ def test_unity_ring_fixture_up_to_date(tmp_path):
     spec.loader.exec_module(mod)
     fresh = mod.build_ring(tmp_path / "ring.bytes")
     assert (ROOT / "fixtures/unity/ring_fixture.bytes").read_bytes() == fresh
+
+
+def test_unity_cloth_fixture_up_to_date():
+    """fixtures/unity/cloth_fixture.json (read by the C# ClothSolver parity test) is what the
+    current Python ClothSim produces (ti.cpu f64 from conftest)."""
+    import importlib.util
+
+    from tests.conftest import ROOT
+
+    spec = importlib.util.spec_from_file_location("euf", ROOT / "tools/export_unity_fixture.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    stored = json.loads((ROOT / "fixtures/unity/cloth_fixture.json").read_text())
+    fresh = json.loads(json.dumps(mod.build_cloth()))
+    assert stored["edges"] == fresh["edges"] and stored["colors"] == fresh["colors"]
+    assert stored["resets"] == fresh["resets"] == 2
+    np.testing.assert_allclose(stored["expected"], fresh["expected"], atol=1e-6)

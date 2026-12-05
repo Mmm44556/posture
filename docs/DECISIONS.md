@@ -111,6 +111,17 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **精度**：EditMode 測試用 `pose_roundtrip.json` 的 6 個姿勢比對 10 條骨段的方向。手臂、腿、頸的誤差都是 0.0°。只有 pelvis→neck 跨過比例不同的整條脊椎，最大 4.3°。結果和 root 的 yaw 無關。
 - **限制**：手指、臉沒有驅動，CC0 也沒有這些關節。角色手臂的扭轉分布跟 CC0 一樣集中在 upperarm／lowerarm，mixamorig 的 twist 骨不動。
 
+## D-22 Unity 端的 PBD 布料（2026-12-06，使用者：「先沿用 PBD 做布料」）
+- **沿用 D-16 的演算法**，用 Burst 在 CPU 上**單執行緒**跑（`ClothSolver`），不用 compute shader。理由：
+  - 衣服只有數千個粒子，Burst 一幀約 1–1.5 ms（Play、M4、蒙皮 + 解算 + 寫 mesh）。
+  - 蒙皮目標用 `BakeMesh` 在 CPU 上就拿得到，不用從 GPU 讀回。
+  - 單執行緒依著色順序跑 Gauss-Seidel，結果和 Python 的「同色平行」完全相同，可以拿 Python 結果逐幀做 parity 測試：C# 和 Python 最大差 0.0005 mm。
+  - 粒子數大很多時再改 compute shader。
+- **粒子 = 依位置焊接的頂點**：glb、fbx 在 UV 接縫處會拆頂點，不焊接的話自由區的接縫會裂開。
+- **沒有 `_SIM_WEIGHT` 的衣服從開口推權重**：除了最高的開口（領口），每個開口往內 `freeRings`（預設 4）圈的權重從 0.6 線性降到 0。適用於 MakeHuman 這類沒有布料權重的素材；有作者權重的衣服之後改讀權重（尚未接上）。
+- **MakeHuman 角色不開碰撞**：MPFB 會刪掉衣服底下的皮膚，衣服內側沒有身體可以碰。碰撞功能保留（人體綁定在靜止姿勢時最近的三角形，`d_min = clamp(0.5·d0, 2, 8 mm)`，同 Python），只給衣服底下人體完整的情況用。這是對 Python 的簡化：Python 每幀重找最近三角形。
+- **限制**：法線沿用蒙皮後的法線（同 Python），布料大幅擺動時光影會跟形狀有些不一致。
+
 ---
 
 ## 依賴授權表
@@ -134,6 +145,7 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 | onnxruntime（選配） | 未安裝 | rtmlib 後端 | MIT | 同上 |
 | Unity 6（6000.6.12f1）+ URP 17.6.0 | — | 前端渲染、合成、UI（D-19） | Unity 服務條款（可商用） | 不在 Python 依賴樹，`check_licenses.py` 不檢查 |
 | glTFast（com.unity.cloud.gltfast） | 6.21.0 | Unity 匯入 glb | Apache-2.0 | |
+| Burst / Mathematics / Collections（com.unity.burst 1.8.17、mathematics 1.3.2、collections 2.4.3） | — | Unity 布料解算（D-22） | Unity Companion License（可商用，限 Unity 內使用） | 範本原本就有 Burst；後兩個是它的依賴 |
 
 值得注意的間接依賴：`certifi` 是 MPL-2.0（檔案層級的弱 copyleft，未修改原始碼可商用）；mediapipe 會帶入 matplotlib（PSF）與 sounddevice（MIT，內含 PortAudio）。
 
