@@ -13,7 +13,7 @@
 - 做什麼：`pyproject.toml`（uv、Python 3.11、套件 `arm`，`src/` 佈局）、`Makefile`（check / test-fast / bench）、ruff 設定、pytest 設定（marker：slow、gpu、m4）、`.gitignore`、`src/arm/config.py`（dataclass + toml 覆寫）、CLI 入口 `arm-tryon --help`。
 - 驗收：`make check` 通過；`uv run arm-tryon --help` 回傳 0；`core/` 不 import `tryon/` 的測試（掃 import）通過。
 
-### [ ] T-02 素材就位與驗證
+### [x] T-02 素材就位與驗證
 - deps：T-01
 - 做什麼：素材放在 `assets/`（若尚未放入，在 PROGRESS 請人工把 `封存.zip` 解壓到 `assets/`，標 `[HUMAN]`）。寫 `tests/test_assets_present.py` 檢查 ASSETS.md 描述的檔案都在。
 - 驗收：測試通過；缺檔時錯誤訊息列出缺哪些。

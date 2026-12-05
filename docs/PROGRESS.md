@@ -31,6 +31,14 @@
 
 ---
 
+## 2026-12-05  T-02 素材就位與驗證  [x]
+- 做了什麼：`src/arm/tryon/manifest.py`（`expected_files / missing_assets / check_assets`，清單 = ASSETS.md 列出的人體檔案 + `index.json` 裡每件衣服 + 預期的 8 件衣服）；`tests/test_assets_present.py`。
+- 量測數字：無。
+- 問題與處理：無。素材已在 `assets/`。
+- 下一輪注意事項：缺檔時 `MissingAssetsError` 會逐行列出缺的相對路徑。
+
+---
+
 ## 2026-12-05  T-01 建立專案  [x]
 - 做了什麼：`git init`；`pyproject.toml`（uv、Python 3.11、hatchling、`src/arm`）、`.python-version`、`Makefile`（check / test-fast / bench）、ruff 與 pytest 設定（marker：slow、gpu、m4，`--strict-markers`）、`.gitignore`；`src/arm/config.py`（dataclass，優先序：預設 < `config.toml` < `--set key=value`，未知 key 報錯）；CLI `arm-tryon`（`--config/--set/--source/--headless/--out/--sync/--print-config`，管線尚未實作時回傳 1）；`tools/bench.py` 佔位（T-80 實作）。
 - 測試：`tests/test_project.py`（`--help` 回傳 0）、`tests/test_config.py`、`tests/test_layering.py`（AST 掃描 `arm/core` 不 import `arm.tryon`，含相對 import）。`make check` 綠，7 passed。
