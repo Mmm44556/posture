@@ -6,12 +6,18 @@ Landmark container
 normalised to the frame width/height (x right, y down) and z a relative depth on the scale
 of x; ``visibility`` (33,) in [0,1]. All in the UNMIRRORED camera image.
 
-World axes (PROVISIONAL until T-31 verifies them against real MediaPipe output)
-------------------------------------------------------------------------------
-Assumed to follow the camera: +x image right, +y image down, +z away from the camera. With
-that assumption ``MP_WORLD_TO_GLTF`` = diag(1, -1, -1) maps them to the glTF convention
-(Y up; a person facing the camera faces +Z; their left side, which appears on the image
-right in an unmirrored camera, is +X). T-31 replaces "PROVISIONAL" with the verified result.
+World axes (verified, T-31: tests/test_pose.py::test_world_axes_verified)
+--------------------------------------------------------------------------
+Checked with mediapipe 1.3.0 PoseLandmarker ("full" model) on renders of
+our own body asset (fixtures/rendered/):
+- origin = hip midpoint (mean of 23/24 within 2 cm);
+- +x = image right: the person's LEFT shoulder (11) has x > 0 and appears on the image right
+  in the unmirrored camera image;
+- +y = image down: raising the right hand makes right_wrist (16) y decrease by ~0.7 m;
+- +z = away from the camera: the nose of a person facing the camera has z < the hips' z.
+Hence ``MP_WORLD_TO_GLTF`` = diag(1, -1, -1) gives the glTF convention (Y up; a person facing
+the camera faces +Z; their left side is +X). World z (depth) is noticeably less accurate
+than x/y (e.g. nose z is about -0.3 m instead of about -0.15 m).
 
 Landmark <-> joint mapping (used by the synthetic fixtures, T-35)
 -----------------------------------------------------------------
@@ -42,7 +48,7 @@ NAMES = (
 N_LANDMARKS = 33
 IDX = {n: i for i, n in enumerate(NAMES)}
 
-MP_WORLD_TO_GLTF = np.diag([1.0, -1.0, -1.0])  # PROVISIONAL (see module docstring)
+MP_WORLD_TO_GLTF = np.diag([1.0, -1.0, -1.0])  # verified, see module docstring
 
 JOINT_POINTS: dict[int, str] = {
     11: "upperarm_l", 12: "upperarm_r", 13: "lowerarm_l", 14: "lowerarm_r",

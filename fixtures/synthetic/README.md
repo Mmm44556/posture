@@ -19,7 +19,7 @@ same files. `tests/test_synthetic_fixtures.py` checks this.
          rotations[22][4] (w,x,y,z, relative to rest, joint_order), root[4] (yaw_deg, x, y, z),
          label?}]}
 ```
-- `world`: metres, origin at the hip midpoint (mean of 23/24). The axes follow the camera: x is image right, y is image down, z points away from the camera. This is the provisional MediaPipe convention; see `src/arm/core/landmarks.py`.
+- `world`: metres, origin at the hip midpoint (mean of 23/24). The axes follow the camera: x is image right, y is image down, z points away from the camera. This matches the MediaPipe convention verified in T-31; see `src/arm/core/landmarks.py`.
 - `image`: x and y are normalised to the 1920×1080 frame. z is the depth relative to the hips, on the scale of x. The image is unmirrored.
 - Camera: at glTF (0, 1.0, 3.2), looking along −Z, horizontal FOV 60°. The person faces the camera when yaw = 0.
 

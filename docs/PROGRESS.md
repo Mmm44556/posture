@@ -38,6 +38,32 @@
 
 ---
 
+## 2026-12-05  T-31 MediaPipe 姿態後端  [x]
+- 做了：
+  - `src/arm/core/pose.py`：`MediaPipePose`（Tasks PoseLandmarker，VIDEO 模式，num_poses=2，時間戳不遞增時自動 +1 ms，模型缺檔時提示 fetch_models）、`SubjectLock`（主角鎖定）。
+  - `tools/render_pose_fixtures.py`：用我們自己的人體素材（商用授權）離屏渲染測試圖，存在 `fixtures/rendered/`（4 張 JPEG，共 240 KB）。
+- 主角鎖定：
+  - 分數 = 軀幹框面積 × 靠近畫面中央的程度。
+  - MediaPipe 不給身份，所以逐幀用「軀幹中心等速預測 + 軀幹大小」配對已鎖定的人。配對半徑每幀 0.15，最多 0.2。
+  - 換人條件：連續 15 幀配不到，或被別人以 1.5 倍分數超越連續 15 幀。
+- world 軸向（已驗證，寫在 `landmarks.py`）：
+  - 原點是髖中點。
+  - +x 是畫面右邊，也就是人的左側。
+  - +y 朝下：舉右手時，右腕 y 減少約 0.7 m。
+  - +z 是遠離相機的方向。
+  - 因此 `MP_WORLD_TO_GLTF = diag(1,-1,-1)` 成立。depth（z）比 x/y 不準。
+- 測試：`tests/test_pose.py`，10 項，0.7 秒。
+  - 渲染圖偵測到 33 點。
+  - 軸向驗證：舉右手、舉左手。
+  - 兩人畫面選到主角。
+  - VIDEO 模式下時間戳不遞增也能處理。
+  - 缺模型時有清楚的錯誤訊息。
+  - 合成鎖定情境：較大的人從前面走過、兩個同樣大小的人交錯（5 種輸出順序）、被持續超越 15 幀後才換人、短暫消失時保持鎖定、離開 15 幀後換人。
+  - 開發時修了一個 bug：主角消失期間配對半徑無限擴大，會把旁邊的人誤認成主角。
+- 下一輪注意事項：真人影片的偵測驗收屬於 [HUMAN]（T-36）。下一個任務是 T-32 分割。
+
+---
+
 ## 2026-12-05  T-35 合成 landmark fixtures  [x]
 - 做了：
   - `src/arm/core/landmarks.py`：33 點名稱與索引、`Landmarks` 容器（to/from dict、`world_gltf`）、landmark ↔ 關節對應表（`JOINT_POINTS`、`OFFSET_POINTS`），以及**暫定的** MediaPipe world 軸向 `MP_WORLD_TO_GLTF = diag(1,-1,-1)`。軸向要在 T-31 用實際 MediaPipe 輸出驗證後改寫註解。

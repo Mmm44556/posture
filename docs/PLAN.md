@@ -126,7 +126,7 @@
 - 做什麼：SPEC 4.1 三種來源 + 內參估算 + `tools/calibrate_camera.py`。
 - 驗收：用程式產生的測試影片（OpenCV 寫入）讀回幀數與時間戳正確；`WebcamSource` 在無相機環境回報清楚錯誤，不當掉。
 
-### [ ] T-31 MediaPipe 姿態後端
+### [x] T-31 MediaPipe 姿態後端
 - deps：T-03, T-30
 - 做什麼：SPEC 4.2，含主角鎖定。
 - 驗收：用公開授權允許的測試影像或 `[HUMAN]` 錄製的 fixture，偵測到 33 點；主角鎖定在「兩個人交錯」的合成測試（兩組 landmark 序列）中不會跳人；在 `landmarks.py` 寫明 world 座標軸向（附驗證測試：人舉右手時哪個軸變化）。
