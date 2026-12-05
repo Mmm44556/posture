@@ -135,6 +135,26 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
   - 收到第一個估計之前場景維持原樣；L 鍵切換，關掉時還原。
 - **和 Python 一樣用整張畫面**（`LightEstimator.update(rgb)`，不扣掉人），所以穿白衣服的人會讓估計偏亮。之後要扣掉人的話，分割結果已經在 `vision_step` 裡。
 
+## D-24 Unity 的手勢選單、站位引導與 HUD（T-62，2026-12-06）
+- **分工**：Unity 只收到旋轉，沒有 2D landmark。
+  - Python 在封包放三個可選欄位，算法和 Python App 相同，都用未平滑的 landmark：
+    - `hands`：可見手部中心，未鏡像的正規化畫面座標；
+    - `facing`：是否面向鏡頭；
+    - `hint`：站位提示代碼，以未鏡像畫面為準。
+  - Unity 負責版面、停留確認、衣櫃、繪製。
+  - **鏡像仍只在顯示端做一次**：Unity 依 `MirrorDisplay.mirror` 翻轉手的 x 座標，鏡像時也把 `move_left` 和 `move_right` 對調。
+  - 協定版本仍是 1。
+- **停留確認是 Python `DwellSelector` 的 C# 移植**（1 秒、150 ms 容忍斷訊、離開才能再觸發）。用 Python 產生的 `gesture_fixture.json`（停留、劃過、轉身、短暫斷訊、從一格換到另一格）逐幀比對觸發與進度，結果完全相同。
+- **衣櫃用 CC0 的 8 件衣服**：Python 的衣櫃規則照搬，MakeHuman 角色當成另一種模式。
+  - 選任何一件衣服就切到衣櫃模式：CC0 身體當深度遮擋體，衣服綁在它的骨架上（同 M5）。
+  - A 鍵切回角色模式。
+  - 初始服裝是白 T、牛仔褲、白球鞋；預設是角色模式。
+- **按鍵依 SPEC 4.14**：←/→ 上衣、↑/↓ 褲子、S 鞋、O 外套、H HUD、F 全螢幕、Q 離開，另加 A 切換模式。**遮擋開關從 O 改成 X**（O 依 SPEC 是外套）；M 鏡像、L 光線不變。C（重新校正體型）在 Unity 端沒有體型功能，暫不提供。
+- **提示文字沿用 Python 的英文**（`MESSAGES`）。
+- **限制**：
+  - CC0 衣服在 Unity 沒有布料，也沒有疊穿推出：外套套在帽 T 外面可能穿模。
+  - 衣服縮圖是複製進 Unity 的 `reports/thumbnails`（T-63 產物）。
+
 ---
 
 ## 依賴授權表

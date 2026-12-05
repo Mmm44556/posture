@@ -8,6 +8,9 @@
 - ``cloth_fixture.json`` (cloth): a hanging sheet run through Python ``ClothSim`` (ti.cpu f64,
   no collider) towards moving targets; the C# ``ClothSolver`` must give the same positions and
   the same edge order / colouring.
+- ``gesture_fixture.json`` (D-24): a synthetic landmark timeline (dwell, pass-through, turned
+  away, short dropout, tile to tile) reduced to the packet's ``hands`` / ``facing``, with the
+  triggers and progress of Python ``DwellSelector``; the C# port must match frame by frame.
 
     uv run python tools/export_unity_fixture.py [--dir fixtures/unity] [--dir <unity tests dir>]
 """
@@ -151,17 +154,76 @@ def build_cloth() -> dict:
     }
 
 
+GESTURE_FPS = 30
+
+
+def build_gestures() -> dict:
+    from dataclasses import replace
+
+    from arm.core.landmarks import IDX
+    from arm.core.synthetic import load_fixture_landmarks
+    from arm.tryon.gestures import DwellSelector, column_tiles, facing_camera, hand_points
+
+    fx = json.loads((ROOT / "fixtures/synthetic/rom_poses.json").read_text())
+    base = load_fixture_landmarks(fx)[0]  # rest, facing the camera
+    tiles = column_tiles(["top_a", "top_b"], "left") + column_tiles(["bottom_a"], "right")
+
+    def centre(t):
+        return ((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2)
+
+    def hand(xy, yaw=0.0):  # right hand at a DISPLAY point (mirrored), body turned by yaw
+        im, world = base.image.copy(), base.world.copy()
+        x = 1.0 - xy[0]
+        im[IDX["right_wrist"], :2] = [x, xy[1] + 0.01]
+        im[IDX["right_index"], :2] = [x, xy[1] - 0.01]
+        if yaw:
+            c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+            world[:, [0, 2]] = world[:, [0, 2]] @ np.array([[c, -s], [s, c]]).T
+        return replace(base, image=im, world=world)
+
+    away = hand((0.5, 0.9))
+    a, b, r = (centre(t) for t in tiles)
+    sweep = [hand((x, a[1])) for x in np.linspace(0.0, 0.5, 30)]
+    frames = (
+        [away] * 5 + [hand(a)] * 90  # dwell 3 s: one trigger
+        + [away] * 10 + sweep + sweep[::-1] + [away] * 10  # pass through: none
+        + [hand(a, yaw=100)] * 60 + [away] * 10  # turned away: none
+        + [hand(r)] * 15 + [None] * 3 + [hand(r)] * 25  # 0.1 s dropout is tolerated
+        + [away] * 10 + [hand(a)] * 20 + [hand(b)] * 40  # tile to tile restarts the dwell
+        + [None] * 10
+    )  # fmt: skip
+    sel = DwellSelector(tiles)
+    out = []
+    for i, lm in enumerate(frames):
+        t = i * 1000 / GESTURE_FPS
+        hit = sel.update(lm, t)
+        pts = [] if lm is None else hand_points(lm, mirror=False)
+        prog = next(iter(sel.progress.items()), ("", 0.0))
+        out.append({
+            "t": t, "hands": np.round(np.concatenate(pts), 7).tolist() if pts else [],
+            "facing": bool(lm is not None and facing_camera(lm)), "trigger": hit or "",
+            "progress_id": prog[0], "progress": round(float(prog[1]), 7),
+        })  # fmt: skip
+    return {
+        "dwell_ms": sel.dwell_ms, "grace_ms": sel.grace_ms,
+        "tiles": [{"id": t.id, "x0": t.x0, "y0": t.y0, "x1": t.x1, "y1": t.y1} for t in tiles],
+        "frames": out,
+    }  # fmt: skip
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dir", action="append", help="output directory (repeatable)")
     args = ap.parse_args()
     data = json.dumps(build(), separators=(",", ":"))
     cloth = json.dumps(build_cloth(), separators=(",", ":"))
+    gestures = json.dumps(build_gestures(), separators=(",", ":"))
     for d in args.dir or [str(ROOT / "fixtures/unity")]:
         Path(d).mkdir(parents=True, exist_ok=True)
         (Path(d) / "pose_roundtrip.json").write_text(data + "\n", encoding="utf-8")
         build_ring(Path(d) / "ring_fixture.bytes")
         (Path(d) / "cloth_fixture.json").write_text(cloth + "\n", encoding="utf-8")
+        (Path(d) / "gesture_fixture.json").write_text(gestures + "\n", encoding="utf-8")
         print(d)
     return 0
 

@@ -26,6 +26,8 @@ from arm.core.placement import Placer
 from arm.core.retarget import Retargeter
 from arm.core.rig import Rig
 from arm.core.segment import occluder_alpha
+from arm.tryon.gestures import facing_camera, hand_points
+from arm.tryon.guidance import standing_hint
 
 
 def camera_intrinsics(cfg: Config, width: int, height: int) -> CameraIntrinsics:
@@ -49,12 +51,21 @@ class PoseSolver:
     def __call__(self, frame_id: int, timestamp_ms: float, lm: Landmarks | None) -> PosePacket:
         if lm is None:
             self.smoother.reset()
-            return make_packet(frame_id, timestamp_ms, self.names, None, None, self.cam)
+            pkt = make_packet(frame_id, timestamp_ms, self.names, None, None, self.cam)
+            pkt.hint = standing_hint(None, mirror=False) or ""
+            return pkt
+        raw = lm
         lm = self.smoother(lm)
         q = self.retarget.solve(lm)
         placement = self.placer.place(q, lm)
         root = None if placement is None else placement.matrix_gl
-        return make_packet(frame_id, timestamp_ms, self.names, q, root, self.cam)
+        pkt = make_packet(frame_id, timestamp_ms, self.names, q, root, self.cam)
+        # gesture menu / guidance inputs from the raw landmarks, as the Python app (D-24)
+        pts = hand_points(raw, mirror=False)
+        pkt.hands = np.concatenate(pts) if pts else np.zeros(0)
+        pkt.facing = facing_camera(raw)
+        pkt.hint = standing_hint(raw, mirror=False) or ""
+        return pkt
 
 
 @dataclass

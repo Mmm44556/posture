@@ -14,6 +14,12 @@ left side at +X, metres, quaternions ``[w, x, y, z]``):
 - ``light`` (optional, D-23): ``[r, g, b, intensity]`` ambient light estimated from the frame
   (``core.lighting``): linear colour with max channel 1, intensity relative to ``ref_luma``.
   Empty when not estimated; readers that predate it ignore it (same protocol version).
+- ``hands`` / ``facing`` / ``hint`` (optional, D-24, for the front end's gesture menu and
+  standing guidance): visible hand centres flat ``[x, y, ...]`` (0-2 hands, normalised
+  UNMIRRORED image coordinates, y down; the front end mirrors them with its display),
+  whether the person faces the camera (hands only count then), and a standing-guidance code
+  for the UNMIRRORED view (``""`` = fine; a mirrored display swaps ``move_left`` and
+  ``move_right``).
 
 The front end (Unity + glTFast) converts once on receipt; glTFast imports glTF by negating X,
 so a point ``(x, y, z)`` becomes ``(-x, y, z)`` and a rotation ``[w, x, y, z]`` becomes Unity's
@@ -52,6 +58,9 @@ class PosePacket:
     root_q: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (4,) [w,x,y,z]
     cam: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (6,) w,h,fx,fy,cx,cy
     light: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (4,) r,g,b,intensity
+    hands: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (2H,) unmirrored x,y
+    facing: bool = False
+    hint: str = ""
 
     def to_dict(self) -> dict:
         r = lambda a: np.round(np.asarray(a, np.float64).ravel(), _DECIMALS).tolist()  # noqa: E731
@@ -61,7 +70,8 @@ class PosePacket:
             "rot": r(self.rot) if self.person else [],
             "root_p": r(self.root_p) if self.person else [],
             "root_q": r(self.root_q) if self.person else [], "cam": r(self.cam),
-            "light": r(self.light),
+            "light": r(self.light), "hands": r(self.hands), "facing": bool(self.facing),
+            "hint": str(self.hint),
         }  # fmt: skip
 
     def encode(self) -> bytes:
@@ -82,7 +92,9 @@ class PosePacket:
         return cls(int(d["seq"]), float(d["t"]), bool(d["person"]), names, rot,
                    np.asarray(d["root_p"], np.float64), np.asarray(d["root_q"], np.float64),
                    np.asarray(d["cam"], np.float64),
-                   np.asarray(d.get("light", []), np.float64))  # fmt: skip
+                   np.asarray(d.get("light", []), np.float64),
+                   np.asarray(d.get("hands", []), np.float64), bool(d.get("facing", False)),
+                   str(d.get("hint", "")))  # fmt: skip
 
 
 def make_packet(seq: int, timestamp_ms: float, names: list[str], rotations: np.ndarray | None,

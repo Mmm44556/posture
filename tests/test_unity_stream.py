@@ -54,9 +54,11 @@ def test_solver_no_person_resets():
     k = SyntheticCamera.from_dict(fixture()["camera"]).intrinsics
     solver = PoseSolver(Config(), rig(), k)
     frames = fixture()["frames"]
-    solver(0, 0.0, Landmarks.from_dict(frames[0]))
+    first = solver(0, 0.0, Landmarks.from_dict(frames[0]))
+    assert first.facing and len(first.hands) in (0, 2, 4)  # D-24 gesture inputs
     empty = solver(1, 33.3, None)
     assert not empty.person and empty.seq == 1
+    assert empty.hint == "no_person" and not empty.facing and len(empty.hands) == 0
     # after a gap the filter restarts: the next packet equals an unfiltered first frame
     lm = Landmarks.from_dict(frames[5])
     again = solver(2, 66.7, lm)
@@ -120,6 +122,7 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
         assert p.person and p.names == list(r.names)
         assert p.light.shape == (4,) and p.light[:3].max() == pytest.approx(1.0, abs=1e-6)  # D-23
         assert 0.4 <= p.light[3] <= 1.8
+        assert p.facing and len(p.hands) == 4  # both hands visible, facing the mirror (D-24)
         P = r.joint_positions(p.rot, root=_root(p))  # renderer camera space, Y up
         assert -6 < P[r.idx("pelvis"), 2] < -1  # in front of the camera
         up = {s: P[r.idx(f"hand_{s}"), 1] > P[r.idx(f"upperarm_{s}"), 1] for s in "lr"}

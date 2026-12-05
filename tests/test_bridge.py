@@ -218,3 +218,37 @@ def test_light_field_roundtrip_and_optional():
     del d["light"]
     old = PosePacket.decode(json.dumps(d).encode())
     assert old.light.shape == (0,)
+
+
+def test_gesture_fields_roundtrip_and_optional():
+    """D-24: ``hands`` / ``facing`` / ``hint`` travel in the packet and are optional."""
+    p = make_packet(4, 100.0, ["a"], np.array([[1.0, 0, 0, 0]]), np.eye(4), np.zeros(6))
+    p.hands, p.facing, p.hint = np.array([0.2, 0.3, 0.7, 0.4]), True, "move_left"
+    q = PosePacket.decode(p.encode())
+    np.testing.assert_allclose(q.hands, p.hands)
+    assert q.facing and q.hint == "move_left"
+    d = p.to_dict()
+    for k in ("hands", "facing", "hint"):
+        del d[k]
+    old = PosePacket.decode(json.dumps(d).encode())
+    assert old.hands.shape == (0,) and not old.facing and old.hint == ""
+
+
+def test_unity_gesture_fixture_up_to_date():
+    """fixtures/unity/gesture_fixture.json (C# DwellSelector parity) matches Python, and the
+    timeline covers its cases: exactly the dwell on top_a, the dropout dwell on bottom_a and
+    the tile-to-tile dwell on top_b trigger."""
+    import importlib.util
+
+    from tests.conftest import ROOT
+
+    spec = importlib.util.spec_from_file_location("euf", ROOT / "tools/export_unity_fixture.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    stored = json.loads((ROOT / "fixtures/unity/gesture_fixture.json").read_text())
+    assert stored == json.loads(json.dumps(mod.build_gestures()))
+    assert [f["trigger"] for f in stored["frames"] if f["trigger"]] == [
+        "top_a",
+        "bottom_a",
+        "top_b",
+    ]

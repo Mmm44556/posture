@@ -49,6 +49,22 @@
 
 ---
 
+## 2026-12-06  Unity 前端：手勢選單、站位引導、HUD（T-62，D-24）  [x]
+- 做了什麼：
+  - Python：封包加 `hands`、`facing`、`hint`（在 `PoseSolver` 裡用未平滑的 landmark 算）。`tools/export_unity_fixture.py` 多產生 `gesture_fixture.json`，並有過期檢查。
+  - Unity：`DwellSelector`、`Wardrobe`（兩者都是 Python 移植）、`OutfitMenu`（縮圖、進度條、手部游標、提示、HUD、按鍵、角色 / 衣櫃模式）。
+  - 另外 5 件 CC0 衣服和 8 張縮圖複製進 Unity；遮擋開關改成 X 鍵。
+- 量測數字：
+  - Unity EditMode 26/26 通過。停留確認和 Python 逐幀一致：觸發順序 top_a、bottom_a、top_b，劃過和轉身都不觸發。
+  - Play + bench 影片：`facing` 為 true、2 隻手、提示「Come a little closer」（影片裡的人在畫面中偏小）。
+  - 用程式選帽 T、米色長褲、靴子：切到衣櫃模式，三件都穿在 CC0 身體上，選單標出目前穿的衣服。
+- 問題與處理：
+  - 選單需要能換的衣服，但 MakeHuman 只有一套，所以衣櫃用 CC0 的 8 件，MakeHuman 當成另一種模式。
+  - O 鍵原本是遮擋開關，依 SPEC 改給外套。
+- 下一輪注意事項：
+  - `[HUMAN]` 用真相機實際用手操作選單（PLAN T-62 的人工驗收）。
+  - CC0 衣服在 Unity 沒有布料和疊穿推出。
+
 ## 2026-12-06  Unity 前端：環境光（D-23）  [x]
 - 做了什麼：
   - `core/lighting.py`（從 tryon 移過來）。
