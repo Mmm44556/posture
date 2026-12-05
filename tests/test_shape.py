@@ -10,7 +10,7 @@ from arm.tryon.assets import load_body, load_garment
 from arm.tryon.geometry import weld_map
 from arm.tryon.measure import measure_body
 from arm.tryon.shape import apply_shape
-from tests.conftest import ASSETS
+from tests.conftest import ASSETS, ROOT
 
 AUTOMATED = ["shoulder_width", "waist_width", "hip_width", "leg_length", "arm_length"]
 
@@ -91,17 +91,33 @@ def test_out_of_range_rejected():
 
 def test_penetration_tool_reproduces_assets_worst_case():
     """ASSETS.md: worst rest-pose penetration with one shape key at +-1 is the black wide
-    trousers at BS_thigh_girth=+1 with 0.91%. The tool must reproduce it."""
-    import importlib.util
-    import sys
+    trousers at BS_thigh_girth=+1 with 0.91%. The tool must reproduce it (pure LBS)."""
+    from arm.tryon.shape_eval import penetration_table
 
-    path = ASSETS.parent / "tools/shape_penetration_report.py"
-    spec = importlib.util.spec_from_file_location("shape_penetration_report", path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    rows = mod.penetration_table(ASSETS, [{"BS_thigh_girth": 1.0}])
+    rows = penetration_table(
+        ASSETS, [{"BS_thigh_girth": 1.0}], region_map=ROOT / "assets_meta/region_map.json"
+    )
     row = next(
         r for r in rows if r["pose"] == "rest" and r["garment"] == "bottom_trousers_black_01"
     )
     assert row["pct"] == pytest.approx(0.91, abs=0.05)
+
+
+@pytest.mark.slow
+def test_shaped_penetration_after_push_within_limit():
+    """T-14.c: with collision push, every shape key at +-1 in every rom pose keeps garment
+    penetration <= 1.5 x neutral + 0.5 percentage points."""
+    import os
+
+    from arm.tryon.shape_eval import all_shapes, check, penetration_table
+
+    _, basis, _ = ctx()
+    rows = penetration_table(
+        ASSETS,
+        all_shapes(basis.shape_keys),
+        workers=os.cpu_count() or 1,
+        push=True,
+        region_map=ROOT / "assets_meta/region_map.json",
+    )
+    assert len(rows) == 17 * 9 * 8
+    assert check(rows) == []
