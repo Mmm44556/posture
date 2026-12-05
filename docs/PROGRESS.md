@@ -42,7 +42,42 @@
 - A7 底色貼圖改 JPEG/WebP
 - 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
 - A11 褲子（尤其黑色寬褲）的 `BS_thigh_girth` morph 不夠寬：+1 時大腿穿模 0.9–1.2%
-- A12 帽 T 的 `_SIM_WEIGHT` 最大 1.0（文件寫 0–0.6），請確認是否故意
+- A12 帽 T 的 `_SIM_WEIGHT` 最大 1.0（文件寫 0–0.6），請確認是否故意（runtime 已 clamp 到 0.6，D-17）
+- A13 白 T 下擺的蒙皮權重有 84% 綁在大腿（抬腿、深蹲時下擺被拉長）
+- A14 白色球鞋鞋面與鞋底之間有縫隙（縮圖可見）
+- A15 白 T 渲染出來是長袖；右腰有一道小裂縫（待 T-50 目視確認）
+
+---
+
+## 2026-12-05  LOOP 總結（所有非 [HUMAN] 任務都是 [x] / [~] / [!]）
+
+### 完成項
+- M0–M1：專案、素材驗證、模型下載、授權檢查；glTF 解析、骨架、區域表、體型參數、快取與焊接。
+- M2 碰撞：綁定預處理、碰撞推出（numpy 對照 + Taichi 空間雜湊）、疊穿檢查。
+- M3 追蹤：相機與影片來源、MediaPipe 姿態（含主體鎖定）、分割與手部遮罩、One Euro 濾波、landmark 座標驗證。
+- M4 Retarget 與體型：retarget、solvePnP 擺放、體型求解（部分）。
+- M5 渲染合成：pygfx 離屏渲染、合成器、環境光估計、golden 候選。
+- M6 App：headless 管線、多程序 ring buffer + watchdog、互動鏡子（鍵盤、手勢選單、站位引導、HUD）、縮圖。
+- M7 布料：PBD 布料（著色 Gauss-Seidel、快取最近面碰撞）、接入 Taichi dresser。
+- M8 效能與穩定：benchmark、Taichi 蒙皮與暖機、長時間運轉（重連、例外恢復、記憶體監控）、ROI 合成、分割效能。
+- M9：拍照接口（預設關閉、同意畫面）。
+- 最新 benchmark（M4 Pro，1080×1920）：vision p95 21.6 ms（預算 33 ✅）、render + composite p95 16.0 ms（預算 10 ❌）、main p95 15 ms（預算 5，見 D-17）、延遲估計 p95 67 ms（預算 100 ✅）。30 分鐘 soak 記憶體成長 1.2%，29.4 fps。
+- `make check`：370 passed、2 xfailed（T-22.b 的回歸鎖定）。
+
+### 待人工確認（[HUMAN]）
+- T-13 區域上色圖；T-36 錄 3 段真人影片；T-50 golden 圖目視確認（之後 T-15.b 可以補測）。
+- T-62 實際操作（`uv run arm-tryon --hud`）；T-82 實機 2 小時（`uv run python tools/soak.py --source webcam --minutes 120`，中途拔插相機一次）。
+
+### BLOCKED / 待人工決定
+- T-14.b 胸圍量測定義（需要原始檢測腳本的算法，或同意改定義）。
+- T-22.b 手肘彎 120° 時外套內層穿出（接受容忍值，或等布料／素材修正）。
+- T-42.b 體型求解的兩個缺口（胸圍定義、新增大腿剪影寬度量測）。
+- T-83.b render + composite p95 16 ms > 10 ms（接受容忍值，或開 GPU 合成任務）。
+- T-15.b 等 T-50 golden。
+- T-34 rtmlib 後端擱置（D-17）。
+
+### 素材待修清單
+見上方「素材待修清單」A1–A15。
 
 ---
 
