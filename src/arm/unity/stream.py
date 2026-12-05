@@ -1,5 +1,6 @@
 """Streaming to Unity: source -> pose -> One Euro -> retarget -> placement -> UDP (M3), and the
-camera frame -> file mmap ring (M4).
+camera frame -> file mmap ring (M4) with the occluder mask (hair, face, hands) in its alpha
+(M5; segmentation overlaps pose estimation, ``arm.core.vision.vision_step``).
 
 Tracking and retargeting run on the unmirrored camera image; mirroring is Unity's job, at
 display only. ``seq`` is the source frame id and ``t`` its timestamp. Each frame is written to
@@ -24,6 +25,7 @@ from arm.core.landmarks import LandmarkModel, Landmarks
 from arm.core.placement import Placer
 from arm.core.retarget import Retargeter
 from arm.core.rig import Rig
+from arm.core.segment import occluder_alpha
 
 
 def camera_intrinsics(cfg: Config, width: int, height: int) -> CameraIntrinsics:
@@ -62,12 +64,14 @@ class StreamStats:
     sent: int = 0
     dropped: int = 0
     frames_written: int = 0
+    masks_written: int = 0
     seconds: float = 0.0
 
     def to_dict(self) -> dict:
         fps = self.frames / self.seconds if self.seconds > 0 else 0.0
         return {"frames": self.frames, "person_frames": self.person_frames, "sent": self.sent,
                 "dropped": self.dropped, "frames_written": self.frames_written,
+                "masks_written": self.masks_written,
                 "fps": round(fps, 1)}  # fmt: skip
 
 
@@ -76,6 +80,8 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                quiet: bool = False) -> StreamStats:  # fmt: skip
     """Stream a webcam / video / image directory to Unity until the source ends (or Ctrl-C)."""
     from arm.core.pose import MediaPipePose
+    from arm.core.segment import Segmenter
+    from arm.core.vision import vision_step
     from arm.tryon.assets import load_body
 
     rig = load_body(cfg.assets_dir).rig
@@ -85,6 +91,7 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
     sender = sender or PoseSender(cfg.bridge.host, cfg.bridge.port)
     pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
                          cfg.pose.lock_lost_frames)  # fmt: skip
+    seg = Segmenter(cfg.models_dir) if cfg.bridge.frames and cfg.bridge.mask else None
     solver: PoseSolver | None = None
     ring: FrameMmapWriter | None = None
     stats = StreamStats()
@@ -100,10 +107,17 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                 if cfg.bridge.frames:
                     ring = FrameMmapWriter(cfg.bridge.ring_path, rgb.shape[1], rgb.shape[0],
                                            cfg.bridge.ring_slots)  # fmt: skip
-            pkt = solver(fid, ts, pose.process(rgb, ts, fid))
+            alpha = None
+            if seg is not None:
+                lm, occ, _ = vision_step(pose, seg, rgb, ts, fid)
+                alpha = occluder_alpha(occ, cfg.bridge.mask_feather_px)
+            else:
+                lm = pose.process(rgb, ts, fid)
+            pkt = solver(fid, ts, lm)
             if ring is not None:  # frame first, then its pose (same seq)
-                ring.write(fid, ts, rgb)
+                ring.write(fid, ts, rgb, alpha)
                 stats.frames_written += 1
+                stats.masks_written += int(alpha is not None)
             sender.send(pkt)
             stats.frames += 1
             stats.person_frames += int(pkt.person)
@@ -118,6 +132,8 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
         stats.seconds = time.monotonic() - t0
         stats.sent, stats.dropped = sender.sent, sender.dropped
         pose.close()
+        if seg is not None:
+            seg.close()
         src.close()
         if ring is not None:
             ring.close()

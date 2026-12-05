@@ -36,6 +36,17 @@ MODEL_FILE = "selfie_multiclass_256x256.tflite"
 OCCLUDER_CLASSES = (HAIR, FACE_SKIN, BODY_SKIN)  # the only channels the hot path reads
 
 
+def occluder_alpha(mask: np.ndarray, feather_px: float = 4.0) -> np.ndarray:
+    """Occluder mask (H,W) float [0,1] -> uint8 alpha for the frame ring (D-19, M5), feathered
+    with a Gaussian of sigma ``feather_px / 2`` (same feather as the Python compositor)."""
+    a = np.clip(mask, 0.0, 1.0)
+    if feather_px > 0:
+        sigma = feather_px / 2
+        k = int(2 * np.ceil(3 * sigma) + 1)
+        a = cv2.GaussianBlur(a, (k, k), sigma, borderType=cv2.BORDER_REPLICATE)
+    return (a * 255.0 + 0.5).astype(np.uint8)
+
+
 def read_model_labels(model: str | Path) -> list[str]:
     """Class labels stored in the .tflite metadata (an embedded labels.txt)."""
     with zipfile.ZipFile(model) as z:

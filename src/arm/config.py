@@ -73,6 +73,8 @@ class BridgeConfig:
     frames: bool = True  # also publish camera frames for Unity's background (M4)
     ring_path: str = "/tmp/armirror.ring"  # file-backed mmap, local only (D-09, D-19)
     ring_slots: int = 4
+    mask: bool = True  # occluder mask (hair, face, hands) in the frame alpha (M5)
+    mask_feather_px: float = 4.0
 
 
 @dataclass

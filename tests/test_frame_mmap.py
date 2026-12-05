@@ -107,3 +107,16 @@ def test_reader_in_another_process(tmp_path):
     out = subprocess.run([sys.executable, "-c", code, str(p)], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert out.stdout.split() == ["42", "1.4", str(int(_frame(3).astype(int).sum()))]
+
+
+def test_occluder_alpha_feathers_and_quantises():
+    from arm.core.segment import occluder_alpha
+
+    m = np.zeros((40, 40), np.float32)
+    m[10:30, 10:30] = 1.0
+    hard = occluder_alpha(m, feather_px=0)
+    assert hard.dtype == np.uint8 and hard[20, 20] == 255 and hard[0, 0] == 0
+    soft = occluder_alpha(m, feather_px=4)
+    assert soft[20, 20] == 255 and soft[0, 0] == 0
+    assert 0 < soft[20, 9] < 255  # feathered edge
+    assert occluder_alpha(np.full((4, 4), 1.7, np.float32), 0).max() == 255  # clipped

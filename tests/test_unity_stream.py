@@ -10,7 +10,7 @@ import pytest
 from arm.config import Config
 from arm.core import quat
 from arm.core.bridge import MAX_DATAGRAM, PosePacket, PoseSender
-from arm.core.frame_mmap import FrameMmapReader
+from arm.core.frame_mmap import FLAG_MASK, FrameMmapReader
 from arm.core.landmarks import LandmarkModel, Landmarks
 from arm.core.placement import Placer
 from arm.core.retarget import Retargeter
@@ -106,8 +106,10 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
         rx.close()
     assert stats.frames == stats.sent == stats.frames_written == 3 and stats.person_frames == 3
     # the ring holds the last frames, tagged with the same seq as their pose packets
-    seq, _, px, _ = FrameMmapReader(ring_path).read()
+    seq, _, px, flags = FrameMmapReader(ring_path).read()
     assert seq == pkts[-1].seq == 2
+    assert stats.masks_written == 3 and flags == FLAG_MASK  # occluder mask in alpha (M5)
+    assert px[..., 3].max() > 128 and px[..., 3].mean() < 0.1 * 255  # face/hands, small area
     want = cv2.cvtColor(cv2.imread(str(tmp_path / "02_raise_l.png")), cv2.COLOR_BGR2RGB)
     np.testing.assert_array_equal(px[..., :3], want)  # unmirrored, row 0 = top
     assert FrameMmapReader(ring_path).read(seq=1) is not None

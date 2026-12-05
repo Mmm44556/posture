@@ -49,6 +49,13 @@
 
 ---
 
+## 2026-12-06  Unity 前端 M5：分割遮罩 + 遮擋合成（D-19、D-20）  [x]
+- 做了什麼：Python 串流時跑分割（與姿態重疊），`core/segment.occluder_alpha` 羽化後寫進 ring 的 alpha（`--no-mask` 可關）。Unity：預設穿搭（白 T、牛仔褲、白球鞋）複製進專案，`OutfitBinder` 把衣服綁到人體骨架、人體改成只寫深度的遮擋體；`CameraBackground` 加前景層（`ArmMirror/CameraForeground`，遮罩當 alpha，O 鍵切換）。關掉 SSAO、開 Run In Background、平行光改從相機側照（D-20）。
+- 量測數字：Unity EditMode 10 個測試全過（新增 3 件衣服各一個：綁到人體骨架後的變形與用自己骨架完全一致，誤差 < 0.1 mm）。bench 影片串流：畫面配對 238/238、遮罩旗標每幀都有；Editor 約 430 fps。
+- 問題與處理：第一次跑出現大片水平條紋與頭消失，只在衣服顯示時發生；關掉 SSAO、改 Run In Background 後重跑沒有再出現（無法 100% 確定是哪一個造成的，請人工在前景看一次）。
+- 素材備註：`top_tee_white_01/garment.json` 的 `params.sleeve` 是 `"long"`，所以 A15「白 T 渲染出來是長袖」是素材本來的設定，不是載入錯誤。
+- 下一輪注意事項：還沒有布料模擬（Magica Cloth 2 或沿用 PBD）、碰撞推出、接觸陰影、環境光估計、換衣 UI。衣服穿模時會露出相機畫面（人體是透明的）。
+
 ## 2026-12-06  Unity 前端 M4：相機畫面背景 + 鏡像（D-19）  [x]
 - 做了什麼：Python `core/frame_mmap.py`（檔案型 mmap ring，RGBA，alpha 留給 M5 遮罩）接進 `arm-unity stream`（先寫畫面再送姿勢，同一個 seq）；Unity `FrameRingReader`（`MemoryMappedFile.CreateFromFile`）、`CameraBackground`（依姿勢 seq 選幀、內參算四邊形）、`MirrorDisplay`（RenderTexture + RawImage uvRect 翻轉，M 鍵切換）、`ArmMirror/CameraBackground` shader；fixture 工具多產生 `ring_fixture.bytes`。
 - 量測數字：bench 影片 450 幀：Unity 收到 450 個姿勢封包、畫面配對 446 幀、配不上 0 幀（其餘是 ring 開啟前）。Unity EditMode 7 個測試全過（C# 讀 Python 寫的 ring 逐位元組一致；背景四角投影誤差 < 0.05 px）。

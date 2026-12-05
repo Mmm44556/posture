@@ -20,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fast", action="store_true", help="do not pace a video to its timestamps")
     s.add_argument("--max-frames", type=int, help="stop after N frames")
     s.add_argument("--no-frames", action="store_true", help="pose only, no camera frame ring")
+    s.add_argument("--no-mask", action="store_true", help="frames without the occluder mask")
     return p
 
 
@@ -32,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
         source = args.source or f"webcam:{cfg.camera.index}"
         if args.no_frames:
             cfg.bridge.frames = False
+        if args.no_mask:
+            cfg.bridge.mask = False
         stats = run_stream(cfg, source, loop=args.loop, realtime=not args.fast,
                            max_frames=args.max_frames)  # fmt: skip
         print(json.dumps(stats.to_dict()))

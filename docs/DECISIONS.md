@@ -91,6 +91,13 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **其他限制不變**：授權必須可商用、不用 SMPL 系列、影像只在本機處理（mmap 檔放 `/tmp`，不上傳）、`core/` 不 import `tryon/`、Python 新程式要有測試並通過 `make check`。
 - **授權**：Unity Editor/Runtime 依 Unity 服務條款可商用（Personal 版有營收門檻，商用前確認方案）；glTFast（`com.unity.cloud.gltfast`）Apache-2.0。之後新增的 Unity 套件同樣列入下面的依賴表。
 
+## D-20 Unity 前端的渲染設定（M5，2026-12-06）
+- **人體只當遮擋體**：人體網格改用只寫深度的材質（ColorMask 0），不畫顏色。畫面上的人是相機畫面裡的使用者本人；人體只負責擋住衣服在身體後面或內部的部分（衣服背面、穿進身體的頂點）。這在載入時做（`OutfitBinder`），glb 不改（D-08）。
+- **衣服共用人體骨架**：衣服的 SkinnedMeshRenderer 依骨頭名稱改指到人體的骨頭，一個姿勢驅動全部（ASSETS：所有 glb 的骨架、靜止姿勢、inverse bind matrix 完全相同）。
+- **關掉 URP 的 SSAO**：範本帶的 ScreenSpaceAmbientOcclusion 會把看不見的人體深度算進去，在衣服邊緣產生暗邊，實測疑似也是畫面條紋的來源；AR 疊加不需要它，成本也省下。
+- **Run In Background 開啟**：試衣鏡要在視窗失去焦點時繼續跑（也讓 Editor 的 Play 模式在背景更新，方便驗證）。
+- **光源**暫時固定：平行光從相機這一側斜上方照向人。依相機畫面估計環境光（Python `LightEstimator` 的做法）之後再移植。
+
 ---
 
 ## 依賴授權表
