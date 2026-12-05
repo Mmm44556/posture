@@ -1,0 +1,36 @@
+{
+  "id": "shoe_boot_brown_01",
+  "version": 1,
+  "rig": "TRYON_RIG_v1",
+  "slot": "footwear",
+  "layer": 0,
+  "ease_m": 0.006,
+  "coverage": [
+    "calf_l",
+    "calf_r",
+    "foot_l",
+    "foot_r"
+  ],
+  "sim": {
+    "enabled": false,
+    "stiffness": 1.0,
+    "damping": 0.0
+  },
+  "fabric": "leather",
+  "color": "#5a3a22",
+  "tri_count": 14246,
+  "license": "internal",
+  "author": "blender-mcp",
+  "template": "footwear.boot",
+  "params": {
+    "shaft_height": "ankle",
+    "name": "shoe_boot_brown_01",
+    "fabric": "leather",
+    "color": "#5a3a22"
+  },
+  "tri_count_per_shoe": [
+    7123,
+    7123
+  ],
+  "sole_height_m": 0.03
+}

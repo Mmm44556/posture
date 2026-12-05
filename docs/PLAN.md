@@ -1,0 +1,216 @@
+# 開發計畫（PLAN）
+
+狀態：`[ ]` 未做、`[x]` 完成、`[~]` 自動化部分完成但有 `[HUMAN]` 待確認、`[!]` BLOCKED。
+標記：`[HUMAN]` 需要人工操作或目視確認，loop 不能自行勾選；`[M4]` 數字只在 Mac M4 上量測才有效。
+每個任務的「驗收」就是完成定義，不得修改（見 LOOP_PROMPT 規則）。
+
+---
+
+## M0 專案骨架
+
+### [x] T-01 建立專案
+- deps：無
+- 做什麼：`pyproject.toml`（uv、Python 3.11、套件 `arm`，`src/` 佈局）、`Makefile`（check / test-fast / bench）、ruff 設定、pytest 設定（marker：slow、gpu、m4）、`.gitignore`、`src/arm/config.py`（dataclass + toml 覆寫）、CLI 入口 `arm-tryon --help`。
+- 驗收：`make check` 通過；`uv run arm-tryon --help` 回傳 0；`core/` 不 import `tryon/` 的測試（掃 import）通過。
+
+### [ ] T-02 素材就位與驗證
+- deps：T-01
+- 做什麼：素材放在 `assets/`（若尚未放入，在 PROGRESS 請人工把 `封存.zip` 解壓到 `assets/`，標 `[HUMAN]`）。寫 `tests/test_assets_present.py` 檢查 ASSETS.md 描述的檔案都在。
+- 驗收：測試通過；缺檔時錯誤訊息列出缺哪些。
+
+### [ ] T-03 模型下載工具
+- deps：T-01
+- 做什麼：`tools/fetch_models.py` 下載 MediaPipe `pose_landmarker_full.task`（另含 lite/heavy 選項）與 `selfie_multiclass_256x256.tflite` 到 `models/`，驗證檔案大小與 sha256（第一次下載後把 hash 寫進腳本）。網址以 Google 官方 MediaPipe 模型頁為準，實際確認可下載。
+- 驗收：重複執行不重複下載；hash 不符時報錯。授權記錄到 DECISIONS 依賴表。
+
+### [ ] T-04 依賴授權表
+- deps：T-01
+- 做什麼：在 `DECISIONS.md` 依賴表填入所有 runtime 依賴的名稱、版本、授權、來源連結。寫 `tools/check_licenses.py` 讀取已安裝套件的授權欄位，遇到 GPL/AGPL/NC 或未知授權就失敗。
+- 驗收：`uv run python tools/check_licenses.py` 通過，並加入 `make check`。
+
+## M1 素材載入、骨架與蒙皮
+
+### [ ] T-10 glTF 解析器
+- deps：T-02
+- 做什麼：`tryon/assets.py` 的 accessor 解析（含 sparse、normalized、byteStride）、讀取 mesh/skin/node/material/image。
+- 驗收：人體讀到 6,183 頂點、10,920 三角面、8 個 morph target 且非全零；T 恤 morph target 至少一個非零（證明 sparse 有讀到）；每件衣服權重總和誤差 < 1e-4；`_REGION` 四捨五入後為整數。
+
+### [ ] T-11 Rig 與 FK
+- deps：T-10
+- 做什麼：`Rig` 類別（名稱→索引、父關係、靜止局部 TRS、IBM）；`fk(rotations: dict) -> (22,4,4)`；名稱對應處理兩種關節順序（ASSETS.md）。四元數工具 `core/quat.py`（`[w,x,y,z]`，乘法、轉矩陣、slerp、最短弧、swing-twist 分解）。
+- 驗收：靜止姿勢下 `world[j] @ ibm[j]` 為單位矩陣（誤差 < 1e-5）；FK 的關節世界位置與 `joints_v1.json` 的 `gltf` 欄位一致（< 1 mm）；所有衣服 glb 的 rig 與人體逐項一致；quat 工具有往返測試。
+
+### [ ] T-12 LBS 蒙皮（numpy 參考版）
+- deps：T-11
+- 做什麼：`tryon/skinning.py` numpy 版 LBS（位置 + 法線）。
+- 驗收：靜止姿勢輸出 = 輸入（< 1e-6）；`rom_poses.json` 全部動作可執行；`arms_up_160` 時手腕 y 高於頭頂；身體在 `rest` 的穿模測試（4.10 方法）衣服穿模數字與 ASSETS.md「已知瑕疵」表一致（±0.5 個百分點），證明實作與檢測工具一致。
+
+### [ ] T-13 區域編號對照表
+- deps：T-10
+- 做什麼：依人體 `_REGION` 每個編號的頂點所屬主要關節與位置，推斷名稱（對應 `garment.json` 的 coverage 名稱：torso_upper、torso_lower、upperarm_l…、neck、thigh_l、calf_l、foot_l…），輸出 `assets_meta/region_map.json`（不放進 `assets/`）。
+- 驗收：16 個編號都有名稱；每件衣服 coverage 中的名稱都能在對照表找到；產出一張 PNG 把各區域上色以便人工確認 `[HUMAN]`。
+
+### [ ] T-14 體型參數套用
+- deps：T-12
+- 做什麼：`apply_shape(weights)`：頂點 morph + 關節 `joint_delta_gltf` + 重算 IBM；可選整體縮放 `global_scale`。
+- 驗收：對每個參數 ±1，量測值（依 `measure_definitions` 自行實作量測）與 `body_shape_basis.json` 的 `raw` 一致（誤差 < 3 mm）；套用體型後擺 `rom_poses` 各動作，衣服穿模比例不超過該動作中性體型時的 1.5 倍 + 0.5 個百分點。
+
+### [ ] T-15 素材快取與焊接
+- deps：T-10
+- 做什麼：載入結果存 `.npz` 快取（以檔案 sha1 為 key）；可選的頂點焊接（位置、法線、UV、權重皆相同才合併）。
+- 驗收：第二次載入比第一次快 5 倍以上；焊接後鞋子頂點數下降且渲染結果的 golden 差異在門檻內（golden 完成後補測）。
+
+## M2 碰撞
+
+### [ ] T-20 綁定預處理
+- deps：T-12
+- 做什麼：每個衣服頂點 → 身體最近三角形 + 重心座標 + 靜止間距 `d0`（SPEC 4.10）。
+- 驗收：重建的最近點與 trimesh 最近點查詢差異 < 0.5 mm；預處理時間 < 2 秒 / 件（可快取）。
+
+### [ ] T-21 碰撞推出
+- deps：T-20
+- 做什麼：每幀推出（numpy 參考 + Taichi 版）、疊穿時外層加內層 ease。
+- 驗收：`rom_poses.json` 全部動作 × 全部衣服：陷入身體超過 2 mm 的頂點比例 = 0；推出後衣服頂點平均位移 < 3 mm（沒有把整件衣服推走）；numpy 與 Taichi 版差異 < 1e-5 m。
+
+### [ ] T-22 疊穿檢查
+- deps：T-21
+- 做什麼：從身體表面沿法線發射光線，檢查內層衣服在 10 cm 內穿出外層（方法同 ASSETS 檢測）。
+- 驗收：所有合法組合（footwear + bottom + top + outer）在 `rom_poses` 全部動作下，內層穿出外層比例 < 0.5%（A5 列入例外清單並在 PROGRESS 說明）。
+
+## M3 視覺管線
+
+### [ ] T-30 FrameSource
+- deps：T-01
+- 做什麼：SPEC 4.1 三種來源 + 內參估算 + `tools/calibrate_camera.py`。
+- 驗收：用程式產生的測試影片（OpenCV 寫入）讀回幀數與時間戳正確；`WebcamSource` 在無相機環境回報清楚錯誤，不當掉。
+
+### [ ] T-31 MediaPipe 姿態後端
+- deps：T-03, T-30
+- 做什麼：SPEC 4.2，含主角鎖定。
+- 驗收：用公開授權允許的測試影像或 `[HUMAN]` 錄製的 fixture，偵測到 33 點；主角鎖定在「兩個人交錯」的合成測試（兩組 landmark 序列）中不會跳人；在 `landmarks.py` 寫明 world 座標軸向（附驗證測試：人舉右手時哪個軸變化）。
+
+### [ ] T-32 分割
+- deps：T-03, T-30
+- 做什麼：SPEC 4.3，含手部區域遮罩、降頻、時間平滑。
+- 驗收：類別編號常數與模型 metadata 一致（測試讀 metadata）；手部遮罩只在手腕附近（合成 landmark + 合成類別圖測試）。
+
+### [ ] T-33 濾波與預測
+- deps：T-01
+- 做什麼：SPEC 4.4。
+- 驗收：合成「靜止 + 高斯雜訊」序列的抖動標準差降低 ≥ 70%；合成「等速移動」序列延遲 < 2 幀；預測模式下等速序列的誤差小於不預測。
+
+### [ ] T-34 rtmlib 後端（選配）
+- deps：T-31
+- 做什麼：rtmlib（Apache-2.0）+ onnxruntime（Mac 優先 CoreML EP），轉 33 點格式。
+- 驗收：介面與 MediaPipe 後端相同，可用 `--pose rtmlib` 切換；`make bench` 輸出兩者比較。
+
+### [ ] T-35 合成 landmark fixtures
+- deps：T-11
+- 做什麼：`tools/make_synthetic_fixtures.py`：FK 動作 → 33 點（world + 投影到假相機的 image 座標），可加雜訊、遮擋（visibility 0）；存成 `fixtures/synthetic/*.json`。包含 `rom_poses` 全部動作、隨機動作 200 組、連續動作序列 10 段。
+- 驗收：fixture 載入後與產生參數一致；文件說明 landmark ↔ 關節的對應方式。
+
+### [ ] T-36 [HUMAN] 真人錄影 fixtures
+- deps：T-30
+- 做什麼：`tools/record_fixture.py`（錄影 + 同步存 MediaPipe 結果）。人工錄 3 段（SPEC 5）。
+- 驗收：`[HUMAN]` 影片存在 `fixtures/real/`，README 記錄拍攝條件。loop 只負責寫好工具並在 PROGRESS 請人工錄製。
+
+## M4 Retarget 與體型
+
+### [ ] T-40 Retarget 核心
+- deps：T-11, T-35
+- 做什麼：SPEC 4.5（swing、twist、關節限制）。
+- 驗收：合成 fixtures 往返（無雜訊）：每根有估計的骨頭方向誤差平均 < 3°、最大 < 8°；加 1 cm 雜訊時平均 < 6°；`rom_poses` 全部動作往返後重新蒙皮，關節位置誤差平均 < 2 cm；不產生 NaN。
+
+### [ ] T-41 擺放（solvePnP）與座標轉換
+- deps：T-40, T-30
+- 做什麼：SPEC 4.8；OpenCV ↔ 渲染器座標轉換函式。
+- 驗收：合成相機 + 合成 fixtures：解出的 pelvis 位置誤差 < 3 cm；重新投影的關節 2D 誤差平均 < 4 px（1080p）。
+
+### [ ] T-42 體型求解
+- deps：T-14, T-35
+- 做什麼：SPEC 4.6（有界最小平方、校正流程、身高縮放）。
+- 驗收：用已知體型參數產生合成 fixtures（量測值由 T-14 的量測函式算），求回參數誤差 < 0.15（各參數）；`BS_belly`、`BS_arm_girth` 恆為 0；校正狀態機（等待站定 → 收集 → 完成）有單元測試。
+
+## M5 渲染與合成
+
+### [ ] T-50 離屏渲染器
+- deps：T-12, T-41
+- 做什麼：SPEC 4.12：pygfx 離屏、每幀更新頂點緩衝、PBR 材質、身體只寫深度。
+- 驗收：渲染「人體 + T 恤 + 牛仔褲 + 球鞋」在 `rest` 與 `elbows_flex_120`，輸出 PNG 並存成 golden 候選；背面朝向相機時（root 旋轉 180°）正面衣服不會透出（遮擋體生效：像素檢查）；`[HUMAN]` 目視確認後把候選升為 `tests/golden/`。
+
+### [ ] T-51 合成器
+- deps：T-50, T-32
+- 做什麼：SPEC 4.13（前景遮罩、羽化、時間平滑、鏡像最後做）。
+- 驗收：合成測試：前景遮罩區域內輸出 = 相機原圖；衣服區域外輸出 = 相機原圖；鏡像只翻轉一次（對稱性測試）。
+
+### [ ] T-52 環境光估計
+- deps：T-50
+- 做什麼：從相機畫面估計環境光亮度與色溫，平滑後套到渲染器。
+- 驗收：輸入偏暖/偏冷的合成畫面，衣服渲染的平均色調往同方向偏移；亮度變化有平滑（不在單幀跳變）。
+
+## M6 App
+
+### [ ] T-60 Headless 端到端
+- deps：T-31, T-32, T-33, T-40, T-41, T-21, T-51
+- 做什麼：`arm-tryon --source video.mp4 --headless --out out.mp4 --sync`，單程序同步跑完整管線。
+- 驗收：用合成或真人影片 fixture 產出 MP4，幀數一致；每幀 JSON log 含各階段耗時；處理過程無例外。
+
+### [ ] T-61 多程序與 shared memory
+- deps：T-60
+- 做什麼：程序 A/B 分離（SPEC 2）、ring buffer、watchdog 重啟。
+- 驗收：ring buffer 單元測試（覆寫、讀最新、無撕裂）；人為 kill 程序 A 後 3 秒內恢復；headless 多程序模式輸出與 `--sync` 模式的姿態結果一致（同一影片）。
+
+### [ ] T-62 視窗、鍵盤、手勢選單
+- deps：T-61
+- 做什麼：全螢幕視窗、SPEC 4.14 的鍵盤操作、停留確認的手勢選單、站位引導、HUD。
+- 驗收：用合成 landmark 序列驅動手勢邏輯：停留 1 秒觸發一次、經過不觸發、轉身不觸發；`[HUMAN]` 實機操作確認。
+
+### [ ] T-63 衣服縮圖產生
+- deps：T-50
+- 做什麼：用渲染器替每件衣服產生有打光的縮圖（取代 ASSETS A10 的剪影）。
+- 驗收：每件衣服產出 256×256 PNG，非空白（像素統計）。
+
+## M7 布料
+
+### [ ] T-70 PBD 布料
+- deps：T-21
+- 做什麼：SPEC 4.11（Taichi，`ti.metal`；CI 用 `ti.cpu`）。
+- 驗收：T 恤、帽 T、黑色寬褲：用 `rom_poses` 動作之間插值的 600 幀序列，無 NaN；邊長拉伸 p95 < 10%；陷入身體超過 2 mm 的頂點 = 0；`_SIM_WEIGHT = 0` 的頂點與蒙皮位置差 < 1e-5 m；瞬移重設有測試。
+
+### [ ] T-71 布料效能
+- deps：T-70
+- 做什麼：調整子步數、平行化。
+- 驗收：`[M4]` 單件 sim 衣服 p95 ≤ 4 ms（`make bench`）。
+
+## M8 效能與穩定性
+
+### [ ] T-80 Benchmark
+- deps：T-60
+- 做什麼：`make bench`：600 幀影片 fixture，各階段 p50/p95、總延遲估計，輸出 `reports/bench.json` 與摘要表。
+- 驗收：報告產出；`[M4]` 數字符合 SPEC 1 效能預算（不符合時在 PROGRESS 列出瓶頸與對策，拆出優化任務）。
+
+### [ ] T-81 Taichi 蒙皮與暖機
+- deps：T-12, T-80
+- 做什麼：Taichi 版 LBS、啟動時暖機所有 kernel、開啟編譯快取。
+- 驗收：與 numpy 版差異 < 1e-5 m；`[M4]` 蒙皮 + 碰撞 p95 ≤ 5 ms；第一幀不再有編譯停頓（啟動後第 1 幀耗時 < 3 倍平均）。
+
+### [ ] T-82 長時間運轉
+- deps：T-61
+- 做什麼：記憶體/資源監控、相機斷線重連、例外自動恢復。
+- 驗收：headless 連續跑 30 分鐘影片迴圈，記憶體成長 < 5%；模擬相機斷線後自動重連；`[HUMAN][M4]` 實機 2 小時測試。
+
+## M9 拍照接口（預設關閉）
+
+### [ ] T-90 PhotoClient 介面
+- deps：T-60
+- 做什麼：SPEC 4.15，介面 + 假的本地端點測試；設定預設關閉；告知同意畫面。
+- 驗收：`enabled=false` 時任何影像都不會送出（測試攔截網路）；`enabled=true` 時對假端點送出並收到圖。
+
+---
+
+## 人工確認清單（loop 會在 PROGRESS 更新）
+- T-02 素材解壓到 `assets/`
+- T-13 區域上色圖確認
+- T-36 錄製真人影片
+- T-50 golden 圖確認
+- T-62、T-82 實機測試

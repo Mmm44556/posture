@@ -1,0 +1,35 @@
+{
+  "id": "shoe_sneaker_white_01",
+  "version": 1,
+  "rig": "TRYON_RIG_v1",
+  "slot": "footwear",
+  "layer": 0,
+  "ease_m": 0.006,
+  "coverage": [
+    "foot_l",
+    "foot_r"
+  ],
+  "sim": {
+    "enabled": false,
+    "stiffness": 1.0,
+    "damping": 0.0
+  },
+  "fabric": "leather",
+  "color": "#f5f5f5",
+  "tri_count": 12718,
+  "license": "internal",
+  "author": "blender-mcp",
+  "template": "footwear.sneaker",
+  "params": {
+    "collar_height": "low",
+    "laces": true,
+    "name": "shoe_sneaker_white_01",
+    "fabric": "leather",
+    "color": "#f5f5f5"
+  },
+  "tri_count_per_shoe": [
+    6359,
+    6359
+  ],
+  "sole_height_m": 0.03
+}

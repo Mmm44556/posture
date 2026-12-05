@@ -1,0 +1,120 @@
+"""Central configuration: dataclasses, overridable by config.toml and CLI arguments.
+
+Precedence (low -> high): dataclass defaults < config.toml < CLI ``--set section.key=value``.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+@dataclass
+class CameraConfig:
+    index: int = 0
+    width: int = 1920
+    height: int = 1080
+    fps: int = 30
+    hfov_deg: float = 60.0  # used to estimate intrinsics when uncalibrated
+
+
+@dataclass
+class PoseConfig:
+    backend: str = "mediapipe"  # "mediapipe" | "rtmlib"
+    model: str = "full"  # "lite" | "full" | "heavy"
+    num_poses: int = 2
+    lock_lost_frames: int = 15
+
+
+@dataclass
+class DisplayConfig:
+    mirror: bool = True  # applied once, at final display only
+    fullscreen: bool = True
+    portrait: bool = True
+
+
+@dataclass
+class PhotoConfig:
+    enabled: bool = False  # cloud photo try-on is off by default (D-09)
+    endpoint: str = ""
+
+
+@dataclass
+class Config:
+    camera: CameraConfig = field(default_factory=CameraConfig)
+    pose: PoseConfig = field(default_factory=PoseConfig)
+    display: DisplayConfig = field(default_factory=DisplayConfig)
+    photo: PhotoConfig = field(default_factory=PhotoConfig)
+    assets_dir: str = "assets"
+    models_dir: str = "models"
+
+
+def _coerce(value: Any, target_type: type) -> Any:
+    """Convert a value (possibly a CLI string) to the field's declared type."""
+    if target_type is bool:
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in {"1", "true", "yes", "on"}:
+                return True
+            if lowered in {"0", "false", "no", "off"}:
+                return False
+        raise ValueError(f"cannot interpret {value!r} as bool")
+    if target_type in (int, float, str):
+        return target_type(value)
+    return value
+
+
+def _field_types(obj: Any) -> dict[str, Any]:
+    import typing
+
+    hints = typing.get_type_hints(type(obj))
+    return {f.name: hints[f.name] for f in dataclasses.fields(obj)}
+
+
+def apply_overrides(obj: Any, data: dict[str, Any], prefix: str = "") -> None:
+    """Recursively apply a nested dict onto a dataclass instance (in place).
+
+    Unknown keys raise ``KeyError`` so typos in config.toml are caught.
+    """
+    types = _field_types(obj)
+    for key, value in data.items():
+        if key not in types:
+            raise KeyError(f"unknown config key: {prefix}{key}")
+        current = getattr(obj, key)
+        if dataclasses.is_dataclass(current):
+            if not isinstance(value, dict):
+                raise TypeError(f"config section {prefix}{key} must be a table")
+            apply_overrides(current, value, prefix=f"{prefix}{key}.")
+        else:
+            setattr(obj, key, _coerce(value, types[key]))
+
+
+def parse_set_args(items: list[str]) -> dict[str, Any]:
+    """Turn ``["camera.fps=60", "display.mirror=false"]`` into a nested dict."""
+    out: dict[str, Any] = {}
+    for item in items:
+        if "=" not in item:
+            raise ValueError(f"--set expects key=value, got {item!r}")
+        dotted, value = item.split("=", 1)
+        parts = dotted.strip().split(".")
+        node = out
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = value
+    return out
+
+
+def load_config(path: str | Path | None = None, overrides: list[str] | None = None) -> Config:
+    """Build a Config from defaults, an optional TOML file, and ``key=value`` overrides."""
+    cfg = Config()
+    if path is not None:
+        with open(path, "rb") as fh:
+            apply_overrides(cfg, tomllib.load(fh))
+    if overrides:
+        apply_overrides(cfg, parse_set_args(overrides))
+    return cfg

@@ -1,0 +1,33 @@
+{
+  "id": "bottom_jeans_blue_01",
+  "version": 1,
+  "rig": "TRYON_RIG_v1",
+  "slot": "bottom",
+  "layer": 1,
+  "ease_m": 0.014,
+  "coverage": [
+    "torso_lower",
+    "thigh_l",
+    "thigh_r",
+    "calf_l",
+    "calf_r"
+  ],
+  "sim": {
+    "enabled": false,
+    "stiffness": 0.8,
+    "damping": 0.1
+  },
+  "fabric": "denim",
+  "color": "#3b5a85",
+  "tri_count": 6392,
+  "license": "internal",
+  "author": "blender-mcp",
+  "template": "bottoms.jeans",
+  "params": {
+    "fit": "straight",
+    "rise": "mid",
+    "name": "bottom_jeans_blue_01",
+    "fabric": "denim",
+    "color": "#3b5a85"
+  }
+}

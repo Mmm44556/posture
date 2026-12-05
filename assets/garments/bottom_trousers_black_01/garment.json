@@ -1,0 +1,32 @@
+{
+  "id": "bottom_trousers_black_01",
+  "version": 1,
+  "rig": "TRYON_RIG_v1",
+  "slot": "bottom",
+  "layer": 1,
+  "ease_m": 0.03,
+  "coverage": [
+    "torso_lower",
+    "thigh_l",
+    "thigh_r",
+    "calf_l",
+    "calf_r"
+  ],
+  "sim": {
+    "enabled": true,
+    "stiffness": 0.8,
+    "damping": 0.1
+  },
+  "fabric": "canvas",
+  "color": "#1c1c1c",
+  "tri_count": 6144,
+  "license": "internal",
+  "author": "blender-mcp",
+  "template": "bottoms.trousers",
+  "params": {
+    "fit": "wide",
+    "name": "bottom_trousers_black_01",
+    "fabric": "canvas",
+    "color": "#1c1c1c"
+  }
+}

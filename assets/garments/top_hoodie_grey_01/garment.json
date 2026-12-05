@@ -1,0 +1,37 @@
+{
+  "id": "top_hoodie_grey_01",
+  "version": 1,
+  "rig": "TRYON_RIG_v1",
+  "slot": "top",
+  "layer": 2,
+  "ease_m": 0.035,
+  "coverage": [
+    "torso_upper",
+    "torso_lower",
+    "upperarm_l",
+    "upperarm_r",
+    "lowerarm_l",
+    "lowerarm_r",
+    "neck"
+  ],
+  "sim": {
+    "enabled": true,
+    "stiffness": 0.7,
+    "damping": 0.12
+  },
+  "fabric": "cotton_fleece",
+  "color": "#7a7d80",
+  "tri_count": 11422,
+  "license": "internal",
+  "author": "blender-mcp",
+  "template": "tops.hoodie",
+  "params": {
+    "fit": "relaxed",
+    "hood": true,
+    "kangaroo_pocket": true,
+    "rib_hem": true,
+    "name": "top_hoodie_grey_01",
+    "fabric": "cotton_fleece",
+    "color": "#7a7d80"
+  }
+}

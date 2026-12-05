@@ -1,0 +1,44 @@
+# 進度紀錄（PROGRESS）
+
+新紀錄加在最上方。每筆格式：
+
+```
+## YYYY-MM-DD  T-xx 任務名稱  [x | ~ | !]
+- 做了什麼：
+- 量測數字：
+- 問題與處理：
+- 下一輪注意事項：
+```
+
+---
+
+## 待人工處理
+- [x] T-02：把 `封存.zip` 解壓到 `assets/`（2026-12-05 確認 `assets/body/`、`assets/garments/` 已在）
+- [ ] 設定 `.claude/settings.json` 權限，讓無人值守 loop 不會每輪停下等確認（見 README 步驟 4）
+- [ ] 安裝 Claude Code CLI（`claude` 目前不在 PATH，`loop.sh` 需要它）
+
+## 待人工決定
+（loop 遇到驗收條件疑義或需要決策時寫在這裡）
+
+## 素材待修清單（交給美術）
+- A1 外套立領綁在 head，改綁 neck_01 / spine_03
+- A2 上衣手肘、A3 褲子膝蓋：加密網格、調權重
+- A4 球鞋鞋口外推
+- A5 外套領口加大（疊帽 T 時）
+- A6 鞋子焊接頂點、左右共用材質
+- A7 底色貼圖改 JPEG/WebP
+- 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
+
+---
+
+## 2026-12-05  T-01 建立專案  [x]
+- 做了什麼：`git init`；`pyproject.toml`（uv、Python 3.11、hatchling、`src/arm`）、`.python-version`、`Makefile`（check / test-fast / bench）、ruff 與 pytest 設定（marker：slow、gpu、m4，`--strict-markers`）、`.gitignore`；`src/arm/config.py`（dataclass，優先序：預設 < `config.toml` < `--set key=value`，未知 key 報錯）；CLI `arm-tryon`（`--config/--set/--source/--headless/--out/--sync/--print-config`，管線尚未實作時回傳 1）；`tools/bench.py` 佔位（T-80 實作）。
+- 測試：`tests/test_project.py`（`--help` 回傳 0）、`tests/test_config.py`、`tests/test_layering.py`（AST 掃描 `arm/core` 不 import `arm.tryon`，含相對 import）。`make check` 綠，7 passed。
+- 量測數字：無。
+- 問題與處理：runtime 依賴目前為空，各任務需要時再加（先查授權、記到 DECISIONS）。
+- 下一輪注意事項：T-02 素材已就位，直接寫 `tests/test_assets_present.py`。之後 T-03、T-04 也可開始。
+
+## 2026-12-05  初始化
+- 建立文件：CLAUDE.md、SPEC、ASSETS、PLAN、DECISIONS、LOOP_PROMPT。
+- 素材已檢測（結果見 ASSETS.md）。
+- 下一輪注意事項：從 T-01 開始。

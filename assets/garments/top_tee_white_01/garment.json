@@ -1,0 +1,35 @@
+{
+  "id": "top_tee_white_01",
+  "version": 1,
+  "rig": "TRYON_RIG_v1",
+  "slot": "top",
+  "layer": 2,
+  "ease_m": 0.02,
+  "coverage": [
+    "torso_upper",
+    "torso_lower",
+    "upperarm_l",
+    "upperarm_r",
+    "lowerarm_l",
+    "lowerarm_r"
+  ],
+  "sim": {
+    "enabled": true,
+    "stiffness": 0.8,
+    "damping": 0.1
+  },
+  "fabric": "cotton_jersey",
+  "color": "#f2f2f0",
+  "tri_count": 9384,
+  "license": "internal",
+  "author": "blender-mcp",
+  "template": "tops.tee",
+  "params": {
+    "sleeve": "long",
+    "fit": "regular",
+    "neckline": "crew",
+    "name": "top_tee_white_01",
+    "fabric": "cotton_jersey",
+    "color": "#f2f2f0"
+  }
+}

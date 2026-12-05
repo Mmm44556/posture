@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Project
+models/
+reports/
+!reports/golden/
+.cache/
+*.npz
+config.local.toml
+
+# OS / editor
+.DS_Store
+.vscode/
+.claude/settings.local.json
