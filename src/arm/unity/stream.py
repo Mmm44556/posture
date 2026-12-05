@@ -1,8 +1,10 @@
-"""Pose streaming to Unity (M3): source -> pose -> One Euro -> retarget -> placement -> UDP.
+"""Streaming to Unity: source -> pose -> One Euro -> retarget -> placement -> UDP (M3), and the
+camera frame -> file mmap ring (M4).
 
 Tracking and retargeting run on the unmirrored camera image; mirroring is Unity's job, at
-display only. ``seq`` is the source frame id and ``t`` its timestamp, the same tags the camera
-frame ring (M4) will carry, so Unity can pair pose, image and mask of one frame.
+display only. ``seq`` is the source frame id and ``t`` its timestamp. Each frame is written to
+the ring *before* its pose packet is sent, so when Unity applies pose ``seq`` the frame with
+the same ``seq`` is already in the ring.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from arm.config import Config
 from arm.core.bridge import PosePacket, PoseSender, make_packet
 from arm.core.capture import CameraIntrinsics, open_source
 from arm.core.filters import LandmarkSmoother
+from arm.core.frame_mmap import FrameMmapWriter
 from arm.core.landmarks import LandmarkModel, Landmarks
 from arm.core.placement import Placer
 from arm.core.retarget import Retargeter
@@ -58,12 +61,14 @@ class StreamStats:
     person_frames: int = 0
     sent: int = 0
     dropped: int = 0
+    frames_written: int = 0
     seconds: float = 0.0
 
     def to_dict(self) -> dict:
         fps = self.frames / self.seconds if self.seconds > 0 else 0.0
         return {"frames": self.frames, "person_frames": self.person_frames, "sent": self.sent,
-                "dropped": self.dropped, "fps": round(fps, 1)}  # fmt: skip
+                "dropped": self.dropped, "frames_written": self.frames_written,
+                "fps": round(fps, 1)}  # fmt: skip
 
 
 def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool = True,
@@ -81,6 +86,7 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
     pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
                          cfg.pose.lock_lost_frames)  # fmt: skip
     solver: PoseSolver | None = None
+    ring: FrameMmapWriter | None = None
     stats = StreamStats()
     t0 = last_print = time.monotonic()
     try:
@@ -91,7 +97,13 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
             fid, ts, rgb = frame
             if solver is None:
                 solver = PoseSolver(cfg, rig, camera_intrinsics(cfg, rgb.shape[1], rgb.shape[0]))
+                if cfg.bridge.frames:
+                    ring = FrameMmapWriter(cfg.bridge.ring_path, rgb.shape[1], rgb.shape[0],
+                                           cfg.bridge.ring_slots)  # fmt: skip
             pkt = solver(fid, ts, pose.process(rgb, ts, fid))
+            if ring is not None:  # frame first, then its pose (same seq)
+                ring.write(fid, ts, rgb)
+                stats.frames_written += 1
             sender.send(pkt)
             stats.frames += 1
             stats.person_frames += int(pkt.person)
@@ -107,6 +119,8 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
         stats.sent, stats.dropped = sender.sent, sender.dropped
         pose.close()
         src.close()
+        if ring is not None:
+            ring.close()
         if own_sender:
             sender.close()
     return stats

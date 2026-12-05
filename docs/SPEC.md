@@ -211,12 +211,14 @@ arm-tryon --source 0|path.mp4|dir/ \
 - `PhotoClient` 介面：送出「使用者照片 + 衣服商品圖」到可設定的 HTTP 端點（例如自架的 FASHN VTON v1.5，Apache-2.0），回傳圖片。
 - 預設 `enabled=false`。開啟時必須顯示告知同意畫面；照片不落地保存（或設定保存期限）。
 
-### 4.16 Unity 前端橋接（D-19，`core/bridge.py`、`unity/`、CLI `arm-unity`）
+### 4.16 Unity 前端橋接（D-19，`core/bridge.py`、`core/frame_mmap.py`、`unity/`、CLI `arm-unity`）
 - **姿勢（M3）**：`arm-unity stream --source <webcam|影片|圖片資料夾>`。每幀：pose → One Euro → retarget → placement → 一個 UDP datagram 送到 `bridge.host:bridge.port`（預設 `127.0.0.1:50555`，只走 loopback）。送不出去就丟（`dropped` 計數），管線不等 Unity。
 - **封包 v1**（JSON，扁平陣列，Unity `JsonUtility` 可直接解析）：`v`、`seq`（來源 frame id）、`t`（秒）、`person`、`names`（J）、`rot`（J×4，相對靜止姿勢的局部旋轉 `[w,x,y,z]`）、`root_p`（3）/`root_q`（4）：模型 → renderer 相機空間（`Placement.matrix_gl`：相機在原點看 −Z、Y 上、X 右）、`cam`（`[w,h,fx,fy,cx,cy]`，未鏡像）。`person=false` 時 `names/rot/root_*` 為空。全部是 glTF 座標。
 - **Unity 端**（`Assets/ArmMirror/Scripts`）：`PoseReceiver` 背景執行緒收 UDP、只留最新的 `seq`（亂序丟棄；`seq` 大幅倒退或停 1 秒視為 Python 重啟）；`PoseApplier` 在 LateUpdate 套用：`bone.localRotation = rest × Conv(q)`、Body 根節點 = `Conv(root)`；相機放原點、旋轉 (0,180,0)，投影矩陣由 `cam` 算（等同 `gl_projection`），viewport 依影像比例加黑邊。超過 0.5 秒沒有人就隱藏身體。
+- **相機畫面（M4，`core/frame_mmap.py`）**：檔案型 mmap `bridge.ring_path`（預設 `/tmp/armirror.ring`，權限 0600），`bridge.ring_slots` 個 slot。每個 slot = 64 bytes 標頭（`gen` u64、`seq` i64、`t` f64 秒、`flags` u32）+ RGBA 像素（第 0 列 = 影像最上方，未鏡像；alpha 預設 255，`flags & 1` 時 alpha = 同一幀的遮擋遮罩，留給 M5）。同步用每個 slot 的世代計數器（寫入中為奇數）；讀取端只在計數器為偶數且複製前後相同時採用。Python 每幀**先寫畫面、再送姿勢**，Unity 的 `CameraBackground` 以最新姿勢封包的 `seq` 找同一幀，找不到才用最新的。`--no-frames` 只送姿勢。
+- **背景與鏡像（M4）**：背景畫在相機前 18 m 的四邊形上，四角落在影像四角的視線上（由內參算），所以背景像素與 3D 身體的投影是同一套幾何。場景相機**未鏡像**地畫進與影像同尺寸的 RenderTexture；`MirrorDisplay` 用全螢幕 RawImage 顯示，`uvRect = (1,0,-1,1)` 水平翻轉，這是唯一一次鏡像（M 鍵切換）。背景 shader 會寫深度，否則 URP 的天空盒會蓋過它。
 - **座標轉換**（唯一規則）：位置 `(x,y,z) → (-x,y,z)`、旋轉 `[w,x,y,z] → new Quaternion(x,-y,-z,w)`。Python 參考實作 `bridge.to_unity_pos/to_unity_quat`。
-- **驗證**：Python `tests/test_bridge.py`（往返 FK）；Unity EditMode `ArmMirror.Tests.Editor`（讀 `fixtures/unity/pose_roundtrip.json`，由 `tools/export_unity_fixture.py` 產生，複製到 Unity 的 `Assets/ArmMirror/Tests/Editor/`；Python 測試會檢查 fixture 是否過期）。
+- **驗證**：Python `tests/test_bridge.py`（往返 FK）、`tests/test_frame_mmap.py`（ring 格式、跨行程）；Unity EditMode `ArmMirror.Tests.Editor`（讀 `fixtures/unity/pose_roundtrip.json` 與 `ring_fixture.bytes`，由 `tools/export_unity_fixture.py --dir fixtures/unity --dir <Unity>/Assets/ArmMirror/Tests/Editor` 產生；Python 測試會檢查 fixture 是否過期）。
 
 ## 5. 測試策略
 - **合成 landmark fixtures**（自動產生，不需真人）：用骨架 FK 擺出 `rom_poses.json` 的動作與隨機動作，把關節位置轉成 MediaPipe 33 點格式（關節 → 對應 landmark；臉部、手指點用骨架推估），加上可控雜訊。用來測 retarget 往返、濾波、體型求解。

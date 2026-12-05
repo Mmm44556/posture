@@ -10,6 +10,7 @@ import pytest
 from arm.config import Config
 from arm.core import quat
 from arm.core.bridge import MAX_DATAGRAM, PosePacket, PoseSender
+from arm.core.frame_mmap import FrameMmapReader
 from arm.core.landmarks import LandmarkModel, Landmarks
 from arm.core.placement import Placer
 from arm.core.retarget import Retargeter
@@ -64,8 +65,9 @@ def test_solver_no_person_resets():
 
 def test_cli_parses_stream():
     a = build_parser().parse_args(["--set", "bridge.port=6000", "stream", "--source", "x.mp4",
-                                   "--loop", "--max-frames", "9"])  # fmt: skip
+                                   "--loop", "--max-frames", "9", "--no-frames"])  # fmt: skip
     assert a.cmd == "stream" and a.loop and a.max_frames == 9 and a.set == ["bridge.port=6000"]
+    assert a.no_frames
 
 
 def test_config_bridge_defaults_to_loopback():
@@ -92,6 +94,9 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
     rx.bind(("127.0.0.1", 0))
     rx.settimeout(5.0)
     cfg = Config(assets_dir=str(ASSETS), models_dir=str(ROOT / "models"))
+    ring_path = tmp_path / "ring" / "armirror.ring"
+    ring_path.parent.mkdir()
+    cfg.bridge.ring_path, cfg.bridge.ring_slots = str(ring_path), 2
     cfg.camera.hfov_deg = 2 * np.degrees(np.arctan(np.tan(np.radians(20)) * 1080 / 1440))
     try:
         with PoseSender("127.0.0.1", rx.getsockname()[1]) as tx:
@@ -99,7 +104,13 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
             pkts = [PosePacket.decode(rx.recv(MAX_DATAGRAM)) for _ in names]
     finally:
         rx.close()
-    assert stats.frames == stats.sent == 3 and stats.person_frames == 3
+    assert stats.frames == stats.sent == stats.frames_written == 3 and stats.person_frames == 3
+    # the ring holds the last frames, tagged with the same seq as their pose packets
+    seq, _, px, _ = FrameMmapReader(ring_path).read()
+    assert seq == pkts[-1].seq == 2
+    want = cv2.cvtColor(cv2.imread(str(tmp_path / "02_raise_l.png")), cv2.COLOR_BGR2RGB)
+    np.testing.assert_array_equal(px[..., :3], want)  # unmirrored, row 0 = top
+    assert FrameMmapReader(ring_path).read(seq=1) is not None
     assert [p.seq for p in pkts] == [0, 1, 2]
     r = rig()
     for name, p in zip(names, pkts, strict=True):

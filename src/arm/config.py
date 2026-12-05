@@ -66,10 +66,13 @@ class TryonConfig:
 
 @dataclass
 class BridgeConfig:
-    """Unity front end (D-19): pose datagrams over localhost UDP."""
+    """Unity front end (D-19): pose datagrams over localhost UDP, frames via a file mmap."""
 
     host: str = "127.0.0.1"  # keep on loopback: pose data stays on this machine (D-09)
     port: int = 50555
+    frames: bool = True  # also publish camera frames for Unity's background (M4)
+    ring_path: str = "/tmp/armirror.ring"  # file-backed mmap, local only (D-09, D-19)
+    ring_slots: int = 4
 
 
 @dataclass

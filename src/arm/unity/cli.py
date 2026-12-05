@@ -14,11 +14,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                    help="override a config value, e.g. --set bridge.port=50556")  # fmt: skip
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("stream", help="pose over UDP (M3)")
+    s = sub.add_parser("stream", help="pose over UDP + camera frames via mmap")
     s.add_argument("--source", help="webcam[:N] / video file / image dir (default: webcam)")
     s.add_argument("--loop", action="store_true", help="restart a video at its end")
     s.add_argument("--fast", action="store_true", help="do not pace a video to its timestamps")
     s.add_argument("--max-frames", type=int, help="stop after N frames")
+    s.add_argument("--no-frames", action="store_true", help="pose only, no camera frame ring")
     return p
 
 
@@ -29,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
         from arm.unity.stream import run_stream
 
         source = args.source or f"webcam:{cfg.camera.index}"
+        if args.no_frames:
+            cfg.bridge.frames = False
         stats = run_stream(cfg, source, loop=args.loop, realtime=not args.fast,
                            max_frames=args.max_frames)  # fmt: skip
         print(json.dumps(stats.to_dict()))

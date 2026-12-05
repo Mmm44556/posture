@@ -1,0 +1,109 @@
+"""M4 (D-19): file-backed frame ring for Unity."""
+
+import os
+import stat
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+from arm.core.frame_mmap import (
+    FLAG_MASK,
+    HEADER_BYTES,
+    SLOT_HEADER_BYTES,
+    FrameMmapReader,
+    FrameMmapWriter,
+    file_bytes,
+)
+
+W, H = 16, 8
+
+
+def _frame(k: int) -> np.ndarray:
+    rng = np.random.default_rng(k)
+    return rng.integers(0, 256, (H, W, 3), dtype=np.uint8)
+
+
+def test_roundtrip_newest_and_by_seq(tmp_path):
+    p = tmp_path / "ring"
+    w = FrameMmapWriter(p, W, H, slots=3)
+    r = FrameMmapReader(p)
+    assert r.read() is None  # nothing published yet
+    for s in range(3):
+        w.write(10 + s, (10 + s) * 33.3, _frame(s))
+    seq, t, px, flags = r.read()
+    assert seq == 12 and t == pytest.approx(12 * 0.0333) and flags == 0
+    np.testing.assert_array_equal(px[..., :3], _frame(2))
+    assert np.all(px[..., 3] == 255)
+    seq, _, px, _ = r.read(seq=11)
+    assert seq == 11
+    np.testing.assert_array_equal(px[..., :3], _frame(1))
+    assert r.read(seq=99) is None
+
+
+def test_ring_wraps_and_drops_oldest(tmp_path):
+    w = FrameMmapWriter(tmp_path / "ring", W, H, slots=3)
+    for s in range(5):
+        w.write(s, s * 33.3, _frame(s))
+    r = FrameMmapReader(tmp_path / "ring")
+    assert r.read(seq=1) is None and r.read(seq=2) is not None
+    assert r.read()[0] == 4
+
+
+def test_mask_goes_to_alpha(tmp_path):
+    w = FrameMmapWriter(tmp_path / "ring", W, H)
+    mask = np.zeros((H, W), np.uint8)
+    mask[2:5, 3:9] = 200
+    w.write(0, 0.0, _frame(0), mask)
+    _, _, px, flags = FrameMmapReader(tmp_path / "ring").read()
+    assert flags == FLAG_MASK
+    np.testing.assert_array_equal(px[..., 3], mask)
+
+
+def test_slot_being_written_is_skipped(tmp_path):
+    w = FrameMmapWriter(tmp_path / "ring", W, H, slots=2)
+    w.write(0, 0.0, _frame(0))
+    w.write(1, 33.3, _frame(1))
+    base = HEADER_BYTES + 1 * w.slot_bytes  # slot of seq 1
+    w.mm[base : base + 8].view("<u8")[0] += 1  # odd generation: write in progress
+    assert FrameMmapReader(tmp_path / "ring").read()[0] == 0
+
+
+def test_layout_offsets(tmp_path):
+    p = tmp_path / "ring"
+    w = FrameMmapWriter(p, W, H, slots=2)
+    w.write(7, 1000.0, _frame(0))
+    raw = p.read_bytes()
+    assert len(raw) == file_bytes(W, H, 2) and raw[:8] == b"ARMRING\0"
+    assert w.slot_bytes % 4096 == 0
+    px0 = HEADER_BYTES + SLOT_HEADER_BYTES
+    assert raw[px0 : px0 + 3] == _frame(0)[0, 0].tobytes()  # row 0 = top-left, RGB order
+    assert int.from_bytes(raw[48:56], "little", signed=True) == 7
+
+
+def test_reopen_with_other_size_and_private_permissions(tmp_path):
+    p = tmp_path / "ring"
+    FrameMmapWriter(p, W, H, slots=2).write(5, 0.0, _frame(0))
+    w = FrameMmapWriter(p, 2 * W, H, slots=3)  # resized; stale slots invalidated
+    assert os.path.getsize(p) == file_bytes(2 * W, H, 3)
+    assert FrameMmapReader(p).read() is None
+    w.write(0, 0.0, np.zeros((H, 2 * W, 3), np.uint8))
+    assert FrameMmapReader(p).width == 2 * W
+    assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
+    with pytest.raises(ValueError):
+        w.write(1, 0.0, _frame(0))  # wrong size
+
+
+def test_reader_in_another_process(tmp_path):
+    p = tmp_path / "ring"
+    w = FrameMmapWriter(p, W, H)
+    w.write(42, 1400.0, _frame(3))
+    code = (
+        "import sys; from arm.core.frame_mmap import FrameMmapReader;"
+        "s, t, px, f = FrameMmapReader(sys.argv[1]).read();"
+        "print(s, round(t, 3), int(px[..., :3].astype(int).sum()))"
+    )
+    out = subprocess.run([sys.executable, "-c", code, str(p)], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == ["42", "1.4", str(int(_frame(3).astype(int).sum()))]

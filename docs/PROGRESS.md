@@ -49,6 +49,12 @@
 
 ---
 
+## 2026-12-06  Unity 前端 M4：相機畫面背景 + 鏡像（D-19）  [x]
+- 做了什麼：Python `core/frame_mmap.py`（檔案型 mmap ring，RGBA，alpha 留給 M5 遮罩）接進 `arm-unity stream`（先寫畫面再送姿勢，同一個 seq）；Unity `FrameRingReader`（`MemoryMappedFile.CreateFromFile`）、`CameraBackground`（依姿勢 seq 選幀、內參算四邊形）、`MirrorDisplay`（RenderTexture + RawImage uvRect 翻轉，M 鍵切換）、`ArmMirror/CameraBackground` shader；fixture 工具多產生 `ring_fixture.bytes`。
+- 量測數字：bench 影片 450 幀：Unity 收到 450 個姿勢封包、畫面配對 446 幀、配不上 0 幀（其餘是 ring 開啟前）。Unity EditMode 7 個測試全過（C# 讀 Python 寫的 ring 逐位元組一致；背景四角投影誤差 < 0.05 px）。
+- 問題與處理：背景一開始被天空盒蓋掉（URP 在不透明物件之後畫天空盒，背景沒寫深度），改成背景寫深度、相機清成黑色。
+- 下一輪注意事項：M5 把遮擋遮罩寫進 alpha（`FrameMmapWriter.write(mask=...)`），Unity 端遮擋 shader 讀 `CameraBackground.Texture` 的 alpha。
+
 ## 2026-12-06  Unity 前端 M1–M3（D-19）  [x]
 - 做了什麼：
   - Unity 專案 `/Users/mark/Unity/Postrue tracking`（獨立 repo）：清掉 Get Started 範本；M1 glTFast 6.21.0 匯入人體 glb；M2 `ArmWaveTest`；M3 `PoseReceiver` + `PoseApplier` + EditMode 往返測試。

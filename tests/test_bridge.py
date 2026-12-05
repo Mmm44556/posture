@@ -175,3 +175,17 @@ def test_unity_fixture_up_to_date():
     for a, b in zip(stored["cases"], fresh["cases"], strict=True):
         np.testing.assert_allclose(a["expected"], b["expected"], atol=1e-6)
         assert a["packet"] == b["packet"]
+
+
+def test_unity_ring_fixture_up_to_date(tmp_path):
+    """fixtures/unity/ring_fixture.bytes (read by the C# FrameRingReader test) is what the
+    current FrameMmapWriter produces."""
+    import importlib.util
+
+    from tests.conftest import ROOT
+
+    spec = importlib.util.spec_from_file_location("euf", ROOT / "tools/export_unity_fixture.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    fresh = mod.build_ring(tmp_path / "ring.bytes")
+    assert (ROOT / "fixtures/unity/ring_fixture.bytes").read_bytes() == fresh
