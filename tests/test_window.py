@@ -159,3 +159,72 @@ def test_app_loop_keys_switch_outfit(tmp_path):
                                  "top_hoodie_grey_01", "outer_jacket_navy_01")  # fmt: skip
     assert app.show_hud and disp.fullscreen is (not cfg.display.fullscreen)
     assert disp.shown[-1].shape == (480, 360, 3)
+
+
+# ---------------------------------------------------------------- T-90: photo key flow
+class _Resp:
+    def __init__(self, data):
+        self.data = data
+
+    def read(self):
+        return self.data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+
+def _photo_app(enabled: bool):
+    from arm.tryon.photo import encode_png
+    from arm.tryon.window import MirrorApp
+
+    cfg = Config()
+    cfg.assets_dir = str(ASSETS)
+    cfg.photo.enabled, cfg.photo.endpoint = enabled, "http://127.0.0.1:9/tryon"
+    app = MirrorApp(cfg, "unused.mp4", FakeDisplay({}), OUTFIT)
+    sent = []
+    reply = np.full((40, 30, 3), (0, 255, 0), np.uint8)
+
+    def opener(req, timeout):
+        sent.append(req)
+        return _Resp(encode_png(reply))
+
+    app.photo._open = opener
+    app._last_image = np.full((480, 360, 3), 90, np.uint8)
+    return app, sent
+
+
+def test_photo_keys_do_nothing_when_disabled():
+    app, sent = _photo_app(False)
+    for k in (ord("p"), ord("y")):
+        assert app.handle_key(k, None)
+    assert app.photo_state == "idle" and sent == []
+
+
+def test_photo_consent_then_result_then_reset():
+    from arm.tryon import window as W
+
+    app, sent = _photo_app(True)
+    frame = np.zeros((480, 360, 3), np.uint8)
+    app.handle_key(ord("p"), None)
+    assert app.photo_state == "consent" and sent == []
+    shown = app.overlay(frame, None, None, {})
+    assert shown.max() == 255  # consent text drawn
+    app.handle_key(ord("n"), None)  # cancel: nothing sent
+    assert app.photo_state == "idle" and sent == []
+    app.handle_key(ord("p"), None)
+    app.handle_key(ord("y"), None)
+    app._photo_thread.join(5)
+    assert app.photo_state == "result" and len(sent) == 1
+    assert app.photo.consent.granted
+    out = app.overlay(frame, None, None, {})
+    assert (out == (0, 255, 0)).all(-1).any()  # the result is on screen
+    app.handle_key(ord("p"), None)  # consent kept for the same visitor: no second screen
+    app._photo_thread.join(5)
+    assert len(sent) == 2
+    app._photo_until = 0.0
+    app.overlay(frame, None, None, {})
+    assert app.photo_state == "idle"
+    assert W.PHOTO_CONSENT_RESET_S > 0

@@ -5,12 +5,15 @@ app here in process B) and shows the result through a ``Display``. ``CvDisplay``
 OpenCV HighGUI window; tests pass a fake display with scripted key presses.
 
 Keys: Left/Right top, Up/Down bottom, S shoes, O outer on/off, C recalibrate body shape,
-H HUD, F fullscreen, Q / Esc quit.
+H HUD, F fullscreen, Q / Esc quit. With ``photo.enabled`` (off by default, T-90): P takes a
+photo try-on; the first time per visitor a consent screen asks Y (agree) / N (cancel).
+Consent is revoked once nobody has been in view for ``PHOTO_CONSENT_RESET_S``.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -30,6 +33,7 @@ from arm.tryon.assets import load_garment_index
 from arm.tryon.gestures import DwellSelector, Tile, column_tiles
 from arm.tryon.guidance import standing_hint
 from arm.tryon.hud import draw_banner, draw_hint, draw_hud, draw_menu, load_thumbnails
+from arm.tryon.photo import Consent, PhotoClient, draw_consent
 from arm.tryon.wardrobe import Wardrobe
 
 # waitKeyEx codes: macOS (Cocoa), Linux (GTK/Qt), Windows
@@ -44,11 +48,16 @@ KEYMAP: dict[str, tuple[int, ...]] = {
     "hud": (ord("h"), ord("H")),
     "fullscreen": (ord("f"), ord("F")),
     "quit": (ord("q"), ord("Q"), 27),
+    "photo": (ord("p"), ord("P")),
+    "yes": (ord("y"), ord("Y")),
+    "no": (ord("n"), ord("N")),
 }
 _ACTION_OF = {code: a for a, codes in KEYMAP.items() for code in codes}
 log_exception = logging.getLogger("arm.window").exception
 RECONNECT_AFTER_S = 0.5
 MAX_CONSECUTIVE_ERRORS = 30  # then the app-side pipeline is rebuilt (T-82)
+PHOTO_RESULT_S = 8.0  # how long a photo try-on result stays on screen
+PHOTO_CONSENT_RESET_S = 5.0  # nobody in view this long: the next visitor must consent again
 
 
 def key_action(code: int) -> str | None:
@@ -136,6 +145,13 @@ class MirrorApp:
         self._fps = 0.0
         self._t_last: float | None = None
         self.vision: VisionProcess | None = None  # exposed for monitoring (T-82)
+        self.photo = PhotoClient(cfg.photo, Consent())
+        self.photo_state = "idle"  # idle | consent | busy | result
+        self.photo_result: np.ndarray | None = None
+        self._photo_until = 0.0
+        self._photo_thread: threading.Thread | None = None
+        self._last_image: np.ndarray | None = None  # unmirrored camera frame
+        self._last_person_t = time.monotonic()
 
     # ------------------------------------------------------------------ per frame
     def _change_outfit(self, pipe: TryOnPipeline) -> None:
@@ -157,12 +173,78 @@ class MirrorApp:
             self.display.set_fullscreen(self.fullscreen)
         elif action == "calibrate":
             self.calibrator.reset()
+        elif action in ("photo", "yes", "no"):
+            self._photo_key(action)
         elif apply_action(action, self.wardrobe):
             self._change_outfit(pipe)
         return True
 
+    # ------------------------------------------------------------------ photo (T-90)
+    def _photo_key(self, action: str) -> None:
+        if not self.photo.available:
+            return
+        if action == "photo" and self.photo_state in ("idle", "result"):
+            if self.photo.consent.granted:
+                self._start_photo()
+            else:
+                self.photo_state = "consent"
+        elif self.photo_state == "consent":
+            if action == "yes":
+                self.photo.consent.grant()
+                self._start_photo()
+            elif action == "no":
+                self.photo_state = "idle"
+
+    def _garment_images(self) -> list[np.ndarray]:
+        imgs = []
+        for gid in self.wardrobe.outfit:
+            t = self.thumbs.get(gid)
+            if t is not None:
+                a = t[..., 3:4].astype(np.float32) / 255.0  # RGBA over white
+                imgs.append((t[..., :3] * a + 255 * (1 - a)).astype(np.uint8))
+        return imgs
+
+    def _start_photo(self) -> None:
+        if self._last_image is None:
+            self.photo_state = "idle"
+            return
+        person, garments = self._last_image.copy(), self._garment_images()
+        self.photo_state = "busy"
+
+        def work() -> None:
+            try:
+                self.photo_result = self.photo.try_on(person, garments)
+                self._photo_until = time.monotonic() + PHOTO_RESULT_S
+                self.photo_state = "result"
+            except Exception:  # noqa: BLE001 - a failed photo must not stop the mirror
+                log_exception("photo try-on failed")
+                self.photo_state = "idle"
+
+        self._photo_thread = threading.Thread(target=work, name="arm-photo", daemon=True)
+        self._photo_thread.start()
+
+    def _photo_overlay(self, img: np.ndarray) -> np.ndarray:
+        if self.photo_state == "consent":
+            draw_consent(img)
+        elif self.photo_state == "busy":
+            draw_banner(img, "Creating your photo...")
+        elif self.photo_state == "result" and self.photo_result is not None:
+            if time.monotonic() > self._photo_until:
+                self.photo_state, self.photo_result = "idle", None
+            else:
+                h, w = img.shape[:2]
+                r = self.photo_result
+                s = min(w / r.shape[1], h / r.shape[0])
+                rw, rh = max(1, int(r.shape[1] * s)), max(1, int(r.shape[0] * s))
+                img[:] = 0
+                y0, x0 = (h - rh) // 2, (w - rw) // 2
+                img[y0 : y0 + rh, x0 : x0 + rw] = cv2.resize(r, (rw, rh))
+        return img
+
     def overlay(self, out: np.ndarray, lm, log, progress) -> np.ndarray:
         img = out.copy()
+        if self.photo_state != "idle":
+            return self._photo_overlay(img)
         draw_menu(img, self.tiles, set(self.wardrobe.outfit), progress, self.thumbs)
         draw_hint(img, standing_hint(lm, self.mirror))
         if self.show_hud:
@@ -208,6 +290,11 @@ class MirrorApp:
                     self.stats.reconnects += 1
                 if pkt is not None:
                     seq, last_pkt_t = pkt.seq, time.monotonic()
+                    self._last_image = pkt.image
+                    if pkt.landmarks is not None:
+                        self._last_person_t = last_pkt_t
+                    elif last_pkt_t - self._last_person_t > PHOTO_CONSENT_RESET_S:
+                        self.photo.consent.revoke()
                     try:
                         out, log = pipe.step_packet(pkt)
                         consecutive = 0

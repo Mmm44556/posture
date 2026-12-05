@@ -291,7 +291,7 @@
 
 ## M9 拍照接口（預設關閉）
 
-### [ ] T-90 PhotoClient 介面
+### [x] T-90 PhotoClient 介面
 - deps：T-60
 - 做什麼：SPEC 4.15，介面 + 假的本地端點測試；設定預設關閉；告知同意畫面。
 - 驗收：`enabled=false` 時任何影像都不會送出（測試攔截網路）；`enabled=true` 時對假端點送出並收到圖。

@@ -52,7 +52,10 @@ class DisplayConfig:
 @dataclass
 class PhotoConfig:
     enabled: bool = False  # cloud photo try-on is off by default (D-09)
-    endpoint: str = ""
+    endpoint: str = ""  # http(s) URL of the self-hosted try-on service (SPEC 4.15)
+    timeout_s: float = 60.0
+    save_dir: str = ""  # empty: results are never written to disk
+    retention_h: float = 24.0  # saved results older than this are deleted
 
 
 @dataclass

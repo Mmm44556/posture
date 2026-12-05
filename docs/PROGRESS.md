@@ -46,6 +46,22 @@
 
 ---
 
+## 2026-12-05  T-90 PhotoClient 介面  [x]
+- 做了什麼：
+  - `tryon/photo.py`：`PhotoClient.try_on(person, garments)` 用 multipart POST（`person` + 多個 `garment` PNG）送到 `photo.endpoint`，回傳圖片。只用標準庫 urllib，不加依賴。
+  - 送出前依序檢查 `photo.enabled`、`Consent.granted`、端點是 http(s)，任何一項不成立都在編碼影像、開連線之前丟例外（`PhotoDisabledError` / `ConsentRequiredError` / `ValueError`）。
+  - 結果只留在記憶體；設了 `photo.save_dir` 才存檔，超過 `retention_h` 的檔案自動刪除（`purge_expired`）。
+  - `draw_consent()` 告知同意畫面。`MirrorApp`：`photo.enabled` 時 P 拍照，同一位訪客第一次會出現同意畫面（Y 同意 / N 取消），推論在背景執行緒跑，結果顯示 8 s；畫面中沒人超過 5 s 就撤回同意。未開啟時 P/Y/N 不做任何事。
+  - `PhotoConfig` 新增 `timeout_s`、`save_dir`、`retention_h`；`enabled` 預設維持 false。
+- 測試：
+  - `tests/test_photo.py`（8 個）：預設關閉；關閉時（即使已同意）攔截 socket 確認沒有任何連線嘗試；開啟但未同意也不送；非 http(s) 端點拒絕；本機假端點（`http.server`）收到 person + 2 張 garment 而且內容一致、回傳圖片；撤回同意後再擋；存檔與保存期限；同意畫面有畫出來。
+  - `tests/test_window.py`（2 個）：關閉時按鍵無作用；同意 → 取消 → 同意 → 結果顯示 → 同一訪客不再問 → 結果過期。
+- 量測數字：無。
+- 問題與處理：無。
+- 下一輪注意事項：實際端點（自架 FASHN VTON v1.5）的請求格式要等部署後對齊，`multipart()` 的欄位名稱目前是 `person` / `garment`。
+
+---
+
 ## 2026-12-05  T-84 分割效能  [x]
 - 做了什麼：
   - `Segmenter`：模型照樣吃完整相機畫面，只讀遮擋需要的三個通道（頭髮、臉部皮膚、身體皮膚，零複製 view），用 INTER_LINEAR 縮到短邊 256 後做 EMA（`cv2.accumulateWeighted`）。手部圓形、相加、clip 都在 256 做，最後只把遮罩放大一次。`work_size=None` 保留原本的全解析度行為當對照；`probabilities()` 仍回傳全解析度 6 通道（測試與工具用）。
