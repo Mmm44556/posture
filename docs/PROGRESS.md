@@ -36,6 +36,16 @@
 
 ---
 
+## 2026-12-05  T-21.b 碰撞推出（Taichi 版）  [x]
+- 做了什麼：`tryon/collision_ti.py`：`TaichiCollider`。每幀把擺好姿勢的身體三角形依包圍盒放進空間雜湊格子（2 cm 格、2^18 桶）。前綴和是自己寫的兩層版本，因為 Taichi 內建的只支援 CUDA/Vulkan。每個衣服頂點先掃 3×3×3 格，最佳距離 > 格子大小時再掃 7×7×7 格。推出規則跟 numpy 版相同。`ensure_taichi()`：預設 Metal f32，可用 `ARM_TI_ARCH` / `ARM_TI_FP` 切換。`tryon/collision_parity.py`：兩版對照。
+- 兩版共同定義（為了一致而補上）：(1) 平手規則：距離差 ≤ 1 µm（`geometry.TIE_EPS`）時取面編號最小的（`MeshProximity` 也改了）；(2) 離身體 > 6 cm（`collision.MAX_DIST`）的頂點不推出。原本 numpy 會把黑寬褲在膝蓋摺疊面附近、離身體 6.2 cm 的 2 個頂點推動 5.7 cm，那是瑕疵，現在兩版都不推。
+- 測試：`tests/test_collision_ti.py`：CPU f64 與 numpy 最大差 **0**（< 1e-5）；Metal f32（子程序，標記 gpu）一致比例 ≥ 99.9%，穿模與位移條件照樣通過。`make check` 現在約 140 秒。
+- 量測數字（這台 Mac，非正式 bench）：建格子 Metal 1.5 ms / CPU 2.5 ms；推出每 9k 頂點 Metal 9.7 ms / CPU 6.7 ms。Metal 比較慢，是因為每次呼叫都搬整個 65,536 頂點的 buffer 並同步。預算是「蒙皮 + 碰撞 ≤ 5 ms」，T-81 要把資料留在 GPU 上（蒙皮也用 Taichi，不經過 numpy）。
+- 問題與處理：f32 和 f64 在幾乎等距的情況選面不同（1 個頂點、6.8 mm），見 D-12。
+- 下一輪注意事項：T-22（疊穿）可以開始。T-14.c 的評估仍然用 numpy 版。
+
+---
+
 ## 2026-12-05  T-14.c 套用體型後的穿模  [x]
 - 做了什麼：體型穿模評估移到 `tryon/shape_eval.py`（可平行），加上 `push=True`：在套用體型後的身體上重新綁定、算 d_min，每個動作先做 T-21.a 的推出再量。`tools/shape_penetration_report.py --push`。測試 `test_shaped_penetration_after_push_within_limit`（標記 slow，約 70 秒）。
 - 量測數字：17 個體型 × 9 個動作 × 8 件衣服 = 1,224 組，全部 ≤ 中性 × 1.5 + 0.5 個百分點。最差 0.10%（BS_shoulder_width=−1、半蹲、卡其褲）。BS_thigh_girth=+1 的黑寬褲從 0.91% 降到 0。

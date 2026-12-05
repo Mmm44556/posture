@@ -2,7 +2,13 @@ import numpy as np
 import trimesh
 
 from arm.tryon.assets import load_body
-from arm.tryon.geometry import MeshProximity, closest_point_on_triangles, vertex_normals, weld_map
+from arm.tryon.geometry import (
+    TIE_EPS,
+    MeshProximity,
+    closest_point_on_triangles,
+    vertex_normals,
+    weld_map,
+)
 from tests.conftest import ASSETS
 
 
@@ -14,7 +20,7 @@ def test_closest_point_matches_trimesh():
     tm = trimesh.Trimesh(b.positions, b.faces, process=False)
     _, d_ref, _ = trimesh.proximity.closest_point(tm, pts)
     # never farther than trimesh; trimesh is occasionally up to ~15 um worse than exact
-    assert (d <= d_ref + 1e-9).all()
+    assert (d <= d_ref + TIE_EPS + 1e-9).all()  # ties within TIE_EPS pick the smaller face id
     assert np.abs(d - d_ref).max() < 1e-4
     np.testing.assert_allclose(np.linalg.norm(cp - pts, axis=1), d, atol=1e-9)
 

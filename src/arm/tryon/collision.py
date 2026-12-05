@@ -1,7 +1,9 @@
 """Push skinned garment vertices out of the skinned body (T-21, SPEC 4.10). numpy reference.
 
 Per frame and iteration: exact closest point p on the posed body (restricted to the garment's
-allowed faces) and its face normal n; if dot(v - p, n) < d_min, move v to p + d_min * n.
+allowed faces) and its face normal n; if dot(v - p, n) < d_min and |v - p| <= MAX_DIST,
+move v to p + d_min * n. Near-equidistant faces resolve to the smallest face index
+(geometry.TIE_EPS).
 Using the exact closest face (not only the rest-pose binding) is required: at a 120° elbow the
 sleeve sinks into the *other* arm segment, which the rest binding does not see (PROGRESS T-12).
 """
@@ -16,6 +18,7 @@ from arm.tryon.geometry import MeshProximity, face_normals
 
 D_MIN_LO = 0.002
 D_MIN_HI = 0.008
+MAX_DIST = 0.06  # vertices farther than this from the body are never pushed (both backends)
 
 
 def d_min_from_d0(d0: np.ndarray, extra: np.ndarray | float = 0.0) -> np.ndarray:
@@ -44,7 +47,11 @@ class BodyFrame:
 
 
 def push_out(
-    garment_verts: np.ndarray, body: BodyFrame, d_min: np.ndarray, iters: int = 4
+    garment_verts: np.ndarray,
+    body: BodyFrame,
+    d_min: np.ndarray,
+    iters: int = 4,
+    max_dist: float = MAX_DIST,
 ) -> np.ndarray:
     """Returns pushed copy (V,3) float32 of posed garment vertices."""
     v = np.asarray(garment_verts, np.float64).copy()
@@ -52,10 +59,10 @@ def push_out(
     for _ in range(iters):
         if active.size == 0:
             break
-        p, _, f = body.prox.query(v[active])
+        p, d, f = body.prox.query(v[active])
         n = body.normals[f]
         s = np.einsum("ij,ij->i", v[active] - p, n)
-        hit = s < d_min[active]
+        hit = (s < d_min[active]) & (d <= max_dist)
         idx = active[hit]
         v[idx] = p[hit] + d_min[idx, None] * n[hit]
         active = idx  # only moved vertices can still be inside something new

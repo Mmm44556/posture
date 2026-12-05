@@ -106,6 +106,9 @@ def closest_point_on_triangles(
     return point, bary
 
 
+TIE_EPS = 1e-6  # metres: closer candidates within this are ties -> smallest face index
+
+
 class MeshProximity:
     """Exact closest-point queries on a fixed triangle mesh.
 
@@ -144,15 +147,23 @@ class MeshProximity:
         q = pts[rows_map[r_idx]]
         cp, bary = closest_point_on_triangles(q, tri[:, 0], tri[:, 1], tri[:, 2])
         d = np.linalg.norm(cp - q, axis=1)
-        order = np.lexsort((d, r_idx))
+        # per-row minimum, then the smallest face index among near-ties (|d - min| <= TIE_EPS)
+        rowmin = np.full(r_idx.max() + 1, np.inf)
+        np.minimum.at(rowmin, r_idx, d)
+        tie = d <= rowmin[r_idx] + TIE_EPS
+        cand = np.nonzero(tie)[0]
+        order = cand[np.lexsort((f_flat[cand], r_idx[cand]))]
         first = np.ones(len(order), bool)
         first[1:] = r_idx[order][1:] != r_idx[order][:-1]
         pick = order[first]
         tgt = rows_map[r_idx[pick]]
-        better = d[pick] < best_d[tgt]
+        dn, fnew = d[pick], f_flat[pick]
+        better = (dn < best_d[tgt] - TIE_EPS) | (
+            (np.abs(dn - best_d[tgt]) <= TIE_EPS) & (fnew < best_f[tgt])
+        )
         sel = tgt[better]
-        best_d[sel] = d[pick][better]
-        best_f[sel] = f_flat[pick][better]
+        best_d[sel] = dn[better]
+        best_f[sel] = fnew[better]
         best_p[sel] = cp[pick][better]
         best_b[sel] = bary[pick][better]
 
