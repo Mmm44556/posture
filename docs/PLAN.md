@@ -23,7 +23,7 @@
 - 做什麼：`tools/fetch_models.py` 下載 MediaPipe `pose_landmarker_full.task`（另含 lite/heavy 選項）與 `selfie_multiclass_256x256.tflite` 到 `models/`，驗證檔案大小與 sha256（第一次下載後把 hash 寫進腳本）。網址以 Google 官方 MediaPipe 模型頁為準，實際確認可下載。
 - 驗收：重複執行不重複下載；hash 不符時報錯。授權記錄到 DECISIONS 依賴表。
 
-### [ ] T-04 依賴授權表
+### [x] T-04 依賴授權表
 - deps：T-01
 - 做什麼：在 `DECISIONS.md` 依賴表填入所有 runtime 依賴的名稱、版本、授權、來源連結。寫 `tools/check_licenses.py` 讀取已安裝套件的授權欄位，遇到 GPL/AGPL/NC 或未知授權就失敗。
 - 驗收：`uv run python tools/check_licenses.py` 通過，並加入 `make check`。

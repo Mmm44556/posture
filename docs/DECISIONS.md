@@ -31,22 +31,81 @@ pygfx 是否支援骨架蒙皮與 sparse morph target 不作為依賴。蒙皮�
 
 ---
 
-## 依賴授權表
-新增依賴時追加一列。授權以套件官方 LICENSE 為準，由 `tools/check_licenses.py` 自動檢查。
+## D-10 不另外安裝 opencv-python
+mediapipe 已依賴 `opencv-contrib-python`（Apache-2.0，功能是 opencv-python 的超集）。兩者都提供 `cv2` 模組，同時安裝會互相覆蓋，所以專案只用 mediapipe 帶入的這一套。
 
-| 套件 | 用途 | 授權 | 備註 |
+---
+
+## 依賴授權表
+新增依賴時追加一列。授權以套件官方 LICENSE 為準，由 `tools/check_licenses.py` 自動檢查（已加入 `make check`）。它檢查 `arm` 的 runtime 依賴樹，遇到 GPL/AGPL/非商用/研究限定就失敗；判斷不出授權的套件也會失敗，要人工讀過上游 LICENSE 後加進腳本的 `OVERRIDES`。LGPL 不自動放行。
+
+| 套件 | 版本 | 用途 | 授權 | 備註 |
+|---|---|---|---|---|
+| numpy | 2.4.6 | 數值 | BSD-3-Clause（含 0BSD/MIT/Zlib/CC0 子元件） | |
+| scipy | 1.17.1 | 數值、lsq_linear | BSD-3-Clause | |
+| mediapipe | 1.3.0 | 姿態、分割 | Apache-2.0 | 模型檔另記於下 |
+| opencv-contrib-python | 5.1.0.95 | 相機、影像、solvePnP | Apache-2.0 | 由 mediapipe 帶入。**不另裝 opencv-python**（兩者都提供 `cv2`，會互相覆蓋） |
+| taichi | 1.7.4 | 蒙皮、碰撞、布料 | Apache-2.0 | `ti.metal`；CI 用 `ti.cpu` |
+| pygfx | 0.18.0 | 渲染 | BSD-2-Clause | 已安裝確認 |
+| wgpu | 0.33.0 | 渲染後端 | BSD-2-Clause | 已安裝確認 |
+| rendercanvas | 3.1.0 | 視窗/離屏畫布 | BSD-2-Clause | 已安裝確認 |
+| pygltflib | 1.16.5 | glTF 讀取 | MIT | |
+| trimesh | 5.2.2 | 測試/工具用幾何查詢 | MIT | dev group，不進熱路徑也不進 runtime |
+| pytest, ruff | 9.2.0, 0.17.6 | 開發/測試 | MIT | dev group |
+| hatchling | — | 建置後端 | MIT | 僅建置 |
+| rtmlib（選配） | 未安裝 | RTMPose/RTMW 推論 | Apache-2.0 | T-34 時安裝並重新檢查；權重訓練資料授權需另行確認 |
+| onnxruntime（選配） | 未安裝 | rtmlib 後端 | MIT | 同上 |
+
+值得注意的間接依賴：`certifi` 是 MPL-2.0（檔案層級的弱 copyleft，未修改原始碼可商用）；mediapipe 會帶入 matplotlib（PSF）與 sounddevice（MIT，內含 PortAudio）。
+
+### 完整 runtime 依賴明細（`uv run python tools/check_licenses.py --markdown` 產生，2026-12-05）
+| 套件 | 版本 | 授權 | 來源 |
 |---|---|---|---|
-| hatchling | 建置後端（僅建置） | MIT | 不進 runtime |
-| pytest, ruff | 開發/測試 | MIT | dev group，不進 runtime |
-| numpy, scipy | 數值 | BSD | |
-| opencv-python | 相機、影像、solvePnP | Apache-2.0 | |
-| mediapipe | 姿態、分割 | Apache-2.0 | 模型檔另記於下 |
-| taichi | 蒙皮、碰撞、布料 | Apache-2.0 | `ti.metal`；CI 用 `ti.cpu` |
-| pygfx, wgpu-py, rendercanvas | 渲染 | BSD-2-Clause（安裝時確認） | |
-| pygltflib | glTF 讀取 | MIT | |
-| trimesh | 測試/工具用幾何查詢 | MIT | 不進熱路徑 |
-| rtmlib（選配） | RTMPose/RTMW 推論 | Apache-2.0 | 權重訓練資料授權需另行確認 |
-| onnxruntime（選配） | rtmlib 後端 | MIT | |
+| absl-py | 2.5.1 | Apache-2.0 | https://pypi.org/project/absl-py/2.5.1/ |
+| certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) | https://pypi.org/project/certifi/2026.11.20/ |
+| cffi | 2.1.1 | MIT-0 | https://pypi.org/project/cffi/2.1.1/ |
+| colorama | 0.4.6 | BSD License | https://pypi.org/project/colorama/0.4.6/ |
+| contourpy | 1.3.3 | BSD License | https://pypi.org/project/contourpy/1.3.3/ |
+| cycler | 0.12.1 | BSD License | https://pypi.org/project/cycler/0.12.1/ |
+| dataclasses-json | 0.6.7 | MIT License | https://pypi.org/project/dataclasses-json/0.6.7/ |
+| deprecated | 1.3.1 | MIT License | https://pypi.org/project/deprecated/1.3.1/ |
+| dill | 0.4.1 | BSD License | https://pypi.org/project/dill/0.4.1/ |
+| flatbuffers | 25.12.19 | Apache Software License | https://pypi.org/project/flatbuffers/25.12.19/ |
+| fonttools | 4.69.1 | MIT | https://pypi.org/project/fonttools/4.69.1/ |
+| freetype-py | 2.5.1 | BSD License | https://pypi.org/project/freetype-py/2.5.1/ |
+| hsluv | 5.0.5 | MIT | https://pypi.org/project/hsluv/5.0.5/ |
+| jinja2 | 3.1.6 | BSD License | https://pypi.org/project/jinja2/3.1.6/ |
+| kiwisolver | 1.5.1 | BSD License | https://pypi.org/project/kiwisolver/1.5.1/ |
+| markdown-it-py | 4.3.0 | MIT License | https://pypi.org/project/markdown-it-py/4.3.0/ |
+| markupsafe | 3.0.4 | BSD-3-Clause | https://pypi.org/project/markupsafe/3.0.4/ |
+| marshmallow | 3.26.2 | MIT License | https://pypi.org/project/marshmallow/3.26.2/ |
+| matplotlib | 3.11.2 | Python Software Foundation License | https://pypi.org/project/matplotlib/3.11.2/ |
+| mdurl | 0.1.2 | MIT License | https://pypi.org/project/mdurl/0.1.2/ |
+| mediapipe | 1.3.0 | Apache Software License | https://pypi.org/project/mediapipe/1.3.0/ |
+| mypy-extensions | 1.2.0 | MIT | https://pypi.org/project/mypy-extensions/1.2.0/ |
+| numpy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://pypi.org/project/numpy/2.4.6/ |
+| opencv-contrib-python | 5.1.0.95 | Apache Software License | https://pypi.org/project/opencv-contrib-python/5.1.0.95/ |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | https://pypi.org/project/packaging/26.4/ |
+| pillow | 13.0.0 | MIT-CMU | https://pypi.org/project/pillow/13.0.0/ |
+| pycparser | 3.12 | BSD-3-Clause | https://pypi.org/project/pycparser/3.12/ |
+| pygfx | 0.18.0 | BSD | https://pypi.org/project/pygfx/0.18.0/ |
+| pygltflib | 1.16.5 | MIT License | https://pypi.org/project/pygltflib/1.16.5/ |
+| pygments | 2.21.0 | BSD-2-Clause | https://pypi.org/project/pygments/2.21.0/ |
+| pylinalg | 0.6.8 | MIT | https://pypi.org/project/pylinalg/0.6.8/ |
+| pyparsing | 3.3.3 | MIT | https://pypi.org/project/pyparsing/3.3.3/ |
+| python-dateutil | 4.0.0 | BSD-3-Clause | https://pypi.org/project/python-dateutil/4.0.0/ |
+| rendercanvas | 3.1.0 | BSD | https://pypi.org/project/rendercanvas/3.1.0/ |
+| rich | 15.0.0 | MIT License | https://pypi.org/project/rich/15.0.0/ |
+| rubicon-objc | 0.6.0 | BSD-3-Clause | https://pypi.org/project/rubicon-objc/0.6.0/ |
+| scipy | 1.17.1 | BSD License | https://pypi.org/project/scipy/1.17.1/ |
+| sounddevice | 0.5.6 | MIT | https://pypi.org/project/sounddevice/0.5.6/ |
+| taichi | 1.7.4 | Apache Software License | https://pypi.org/project/taichi/1.7.4/ |
+| typing-extensions | 4.16.0 | PSF-2.0 | https://pypi.org/project/typing-extensions/4.16.0/ |
+| typing-inspect | 0.9.0 | MIT License | https://pypi.org/project/typing-inspect/0.9.0/ |
+| tzdata | 2026.6 | Apache-2.0 | https://pypi.org/project/tzdata/2026.6/ |
+| uharfbuzz | 0.57.0 | Apache License 2.0 | https://pypi.org/project/uharfbuzz/0.57.0/ |
+| wgpu | 0.33.0 | BSD | https://pypi.org/project/wgpu/0.33.0/ |
+| wrapt | 2.5.2 | BSD-2-Clause | https://pypi.org/project/wrapt/2.5.2/ |
 
 | 模型/素材 | 授權 | 備註 |
 |---|---|---|

@@ -1,10 +1,13 @@
-.PHONY: check lint test test-fast bench
+.PHONY: check lint licenses test test-fast bench
 
-check: lint test
+check: lint licenses test
 
 lint:
 	uv run ruff check .
 	uv run ruff format --check .
+
+licenses:
+	uv run python tools/check_licenses.py -q
 
 test:
 	uv run pytest -q

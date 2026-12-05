@@ -31,6 +31,15 @@
 
 ---
 
+## 2026-12-05  T-04 依賴授權表  [x]
+- 做了什麼：加入核心 runtime 依賴（numpy、scipy、mediapipe、taichi、pygfx、wgpu、rendercanvas、pygltflib），trimesh 放 dev group。`tools/check_licenses.py`：檢查 `arm` 的 runtime 依賴樹（評估 marker），授權依序取自 License-Expression → classifier → License 欄位 → dist-info 內 LICENSE 檔的內文；GPL/AGPL/非商用/研究限定就失敗，判斷不出來的也失敗（要人工確認後加進 `OVERRIDES`）。`--all` 檢查所有已安裝套件，`--markdown` 輸出表格。已加入 `make check`。DECISIONS 依賴表補上版本，並附 45 個套件的完整明細；新增 D-10（不另裝 opencv-python）。
+- 測試：`tests/test_check_licenses.py`（分類規則 15 例、依賴樹範圍、實際環境通過）。
+- 量測數字：runtime 45 個套件、全部已安裝 50 個套件，都通過。
+- 問題與處理：mediapipe 帶入 `opencv-contrib-python`，所以不另裝 `opencv-python`（見 D-10）。certifi 是 MPL-2.0，判定為可商用。
+- 下一輪注意事項：M0 完成。下一個任務是 T-10（glTF 解析器）。新增依賴後跑 `make licenses` 確認，並更新 DECISIONS 的明細表。
+
+---
+
 ## 2026-12-05  T-03 模型下載工具  [x]
 - 做了什麼：`tools/fetch_models.py` 從 `storage.googleapis.com/mediapipe-models` 下載固定版本（`/1/`，不用 `latest`）：pose_landmarker lite/full/heavy、selfie_multiclass_256x256。檢查大小與 sha256，先寫到 `.part` 暫存檔，驗證通過才換名。預設下載 full + 分割模型，`--pose all` 會下載三種姿態模型。
 - 測試：`tests/test_fetch_models.py` 用 `file://` 網址，不需要網路。涵蓋：重複執行不重新下載、hash 不符時報錯且不留下檔案、壞掉的舊檔會被換掉、網址都是固定版本。
