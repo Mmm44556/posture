@@ -38,6 +38,27 @@
 
 ---
 
+## 2026-12-05  T-35 合成 landmark fixtures  [x]
+- 做了：
+  - `src/arm/core/landmarks.py`：33 點名稱與索引、`Landmarks` 容器（to/from dict、`world_gltf`）、landmark ↔ 關節對應表（`JOINT_POINTS`、`OFFSET_POINTS`），以及**暫定的** MediaPipe world 軸向 `MP_WORLD_TO_GLTF = diag(1,-1,-1)`。軸向要在 T-31 用實際 MediaPipe 輸出驗證後改寫註解。
+  - `src/arm/core/synthetic.py`：`LandmarkModel`（FK → 33 點，向量化）、`SyntheticCamera`、`observe`（雜訊、遮擋）、`random_rotations`（關節角度上限；手肘、膝蓋是單軸鉸鏈，軸取自 rom_poses）、`keyframe_sequence`、fixture 讀寫和 `regenerate`。
+  - `tools/make_synthetic_fixtures.py`。
+  - `fixtures/synthetic/`（13 個檔，共 5 MB）和 README（格式與對應方式說明）。
+- 內容：
+  - rom_poses 9 個。
+  - 隨機 200 組，乾淨版和加雜訊版各一份。
+  - 連續序列 10 段，每段 121 幀，加雜訊；其中 3 段有 30 幀遮擋。
+- 測試：`tests/test_synthetic_fixtures.py`，19 項，0.4 秒。
+  - 每個檔都從儲存的參數重算，結果一致（world/image < 2e-6）。
+  - 靜止姿勢方向：未鏡像、Y 朝上、面向 +Z。
+  - 隨機姿勢的剛體長度不變。
+  - 雜訊 σ 約 5 mm；遮擋區段的 visibility = 0；序列平滑。
+- 下一輪注意事項：
+  - 臉、手、腳的偏移是從靜止網格量的近似值。真實 MediaPipe 點位跟關節的差距，要等 T-36 真人錄影再量。
+  - 下一個任務是 T-31。world 軸向打算這樣驗證：渲染自己的人體素材（商用授權），交給 MediaPipe 偵測。
+
+---
+
 ## 2026-12-05  T-33 濾波與預測  [x]
 - 做了：
   - `src/arm/core/filters.py`：`OneEuroFilter`（向量化，每個點用自己的速度決定 cutoff）、`predict(ms)`（上限 60 ms）、低 visibility（< 0.5）沿用上一幀並把 cutoff 乘 0.3、`LatencyEstimator`（EMA）。

@@ -146,7 +146,7 @@
 - 做什麼：rtmlib（Apache-2.0）+ onnxruntime（Mac 優先 CoreML EP），轉 33 點格式。
 - 驗收：介面與 MediaPipe 後端相同，可用 `--pose rtmlib` 切換；`make bench` 輸出兩者比較。
 
-### [ ] T-35 合成 landmark fixtures
+### [x] T-35 合成 landmark fixtures
 - deps：T-11
 - 做什麼：`tools/make_synthetic_fixtures.py`：FK 動作 → 33 點（world + 投影到假相機的 image 座標），可加雜訊、遮擋（visibility 0）；存成 `fixtures/synthetic/*.json`。包含 `rom_poses` 全部動作、隨機動作 200 組、連續動作序列 10 段。
 - 驗收：fixture 載入後與產生參數一致；文件說明 landmark ↔ 關節的對應方式。
