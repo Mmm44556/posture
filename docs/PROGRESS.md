@@ -31,6 +31,15 @@
 
 ---
 
+## 2026-12-05  T-11 Rig 與 FK  [x]
+- 做了什麼：`src/arm/core/quat.py`（`[w,x,y,z]`，可廣播：mul/rotate/conjugate/to_matrix/from_matrix/axis-angle/slerp/shortest_arc(含反向)/swing_twist/twist_angle/angle_between/random）。`src/arm/core/rig.py`：`Rig`（從 `tryon/assets.py` 移過來，因為 core 的 retarget 也要用；core 不能 import tryon）、拓撲順序、名稱↔索引、`from_ordered`（把 rom_poses/joints_v1 的順序轉成 skin 順序）、`fk()`（支援 dict 或 `(...,J,4)` 批次輸入，可加 root 變換，節點旋轉 = rest_r·q）、`skin_matrices`、`load_joints_json`、`load_rom_poses`。
+- 測試：`tests/test_quat.py`（與 scipy 對照、各種往返）、`tests/test_rig.py`（world@ibm=I、FK 與 joints_v1 一致、父關係、8 件衣服的 rig 與人體逐項完全相同（atol=0）、兩種關節順序、批次 FK、arms_up 時手腕高於頭、骨長不變）。
+- 量測數字：FK 與 joints_v1.json 最大差 0.060 mm（門檻 1 mm）；|world@ibm − I| 最大 3.5e-7（門檻 1e-5）。
+- 問題與處理：`angle_between` 原本用 arccos，小角度時誤差約 4e-8 rad，改成 atan2 的寫法。節點 scale 是 0.99999994，所以骨長比較的容差設 1e-6。
+- 下一輪注意事項：T-12 LBS 用 `rig.skin_matrices(rig.fk(q))`。下一個可做的任務：T-12、T-13、T-15。
+
+---
+
 ## 2026-12-05  T-10 glTF 解析器  [x]
 - 做了什麼：`src/arm/tryon/assets.py`：`read_accessor`（處理沒有 bufferView 的情況、byteStride、normalized 整數、sparse 替換、MAT4 column-major 轉換、越界檢查）；`Rig`（skin 順序的名稱、父索引、靜止 TRS `[w,x,y,z]`、IBM、armature 根變換，以及 `differences()` 比對）；`SkinnedMesh`（positions/normals/uv/faces/joints/weights(重新正規化)/weights_raw/morph 位置與法線/region(四捨五入)/sim_weight/material）；`Material` + `Texture`（PNG 原始 bytes，`decode()` 用 cv2）；`load_glb / load_body / load_garment(body_rig=…) / load_garment_index`。
 - 測試：`tests/test_assets_gltf.py`。實際素材：人體 6,183 頂點、10,920 面、8 個 morph 都非零；sparse 解出的非零列數 ≤ sparse.count；T 恤 morph 非零；人體與 8 件衣服的權重總和誤差 < 1e-4；`_REGION` 四捨五入後是整數，人體是 0–15；三角面數等於 garment.json 的 `tri_count`；4 張 PNG 貼圖可解成 1024×1024。合成 glTF：byteStride 交錯排列、normalized u8/i16、sparse（有 base 與沒有 base）、越界。

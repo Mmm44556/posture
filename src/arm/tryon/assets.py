@@ -7,14 +7,16 @@ Quaternions are returned as ``[w, x, y, z]`` (glTF files store ``[x, y, z, w]``)
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pygltflib
 
-RIG_NAME = "TRYON_RIG_v1"
-N_JOINTS = 22
+from arm.core.rig import N_JOINTS, RIG_NAME, Rig, trs_matrix
+
+__all__ = ["N_JOINTS", "RIG_NAME", "Rig"]
+
 
 _COMPONENT_DTYPES: dict[int, np.dtype] = {
     5120: np.dtype(np.int8),
@@ -118,61 +120,6 @@ def read_accessor(gltf: pygltflib.GLTF2, index: int) -> np.ndarray:
 def quat_xyzw_to_wxyz(q: np.ndarray) -> np.ndarray:
     q = np.asarray(q, dtype=np.float64)
     return q[..., [3, 0, 1, 2]]
-
-
-def trs_matrix(t: np.ndarray, r_wxyz: np.ndarray, s: np.ndarray) -> np.ndarray:
-    """4x4 matrix T @ R @ S. ``r_wxyz`` is a unit quaternion [w,x,y,z]."""
-    w, x, y, z = r_wxyz
-    rot = np.array(
-        [
-            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
-        ]
-    )
-    m = np.eye(4)
-    m[:3, :3] = rot * np.asarray(s, dtype=np.float64)[None, :]
-    m[:3, 3] = t
-    return m
-
-
-@dataclass
-class Rig:
-    """Skeleton in skin joint order.
-
-    names: joint names, index = JOINTS_0 index.
-    parents: (J,) parent joint index, -1 for roots.
-    rest_t / rest_r / rest_s: (J,3) / (J,4 [w,x,y,z]) / (J,3) rest local TRS.
-    ibm: (J,4,4) inverse bind matrices (row-major).
-    root_transform: (4,4) world transform of the roots' non-joint parent chain (armature).
-    """
-
-    name: str
-    names: list[str]
-    parents: np.ndarray
-    rest_t: np.ndarray
-    rest_r: np.ndarray
-    rest_s: np.ndarray
-    ibm: np.ndarray
-    root_transform: np.ndarray = field(default_factory=lambda: np.eye(4))
-
-    @property
-    def index(self) -> dict[str, int]:
-        return {n: i for i, n in enumerate(self.names)}
-
-    def differences(self, other: Rig, atol: float = 1e-6) -> list[str]:
-        """Human-readable list of mismatches against ``other`` (empty = identical)."""
-        diffs: list[str] = []
-        if self.names != other.names:
-            diffs.append(f"joint order differs: {self.names} vs {other.names}")
-            return diffs
-        if not np.array_equal(self.parents, other.parents):
-            diffs.append("parent indices differ")
-        for attr in ("rest_t", "rest_r", "rest_s", "ibm", "root_transform"):
-            d = float(np.max(np.abs(getattr(self, attr) - getattr(other, attr))))
-            if d > atol:
-                diffs.append(f"{attr} differs (max abs {d:.3g})")
-        return diffs
 
 
 @dataclass

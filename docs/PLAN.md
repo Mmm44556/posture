@@ -35,7 +35,7 @@
 - 做什麼：`tryon/assets.py` 的 accessor 解析（含 sparse、normalized、byteStride）、讀取 mesh/skin/node/material/image。
 - 驗收：人體讀到 6,183 頂點、10,920 三角面、8 個 morph target 且非全零；T 恤 morph target 至少一個非零（證明 sparse 有讀到）；每件衣服權重總和誤差 < 1e-4；`_REGION` 四捨五入後為整數。
 
-### [ ] T-11 Rig 與 FK
+### [x] T-11 Rig 與 FK
 - deps：T-10
 - 做什麼：`Rig` 類別（名稱→索引、父關係、靜止局部 TRS、IBM）；`fk(rotations: dict) -> (22,4,4)`；名稱對應處理兩種關節順序（ASSETS.md）。四元數工具 `core/quat.py`（`[w,x,y,z]`，乘法、轉矩陣、slerp、最短弧、swing-twist 分解）。
 - 驗收：靜止姿勢下 `world[j] @ ibm[j]` 為單位矩陣（誤差 < 1e-5）；FK 的關節世界位置與 `joints_v1.json` 的 `gltf` 欄位一致（< 1 mm）；所有衣服 glb 的 rig 與人體逐項一致；quat 工具有往返測試。
