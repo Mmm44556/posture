@@ -12,7 +12,8 @@ Gravity (model -Y), damping
 ``frame_dt`` runs round(frame_dt/dt) substeps, clamped to [2, 4]; the target is interpolated
 across substeps. After each substep free particles are pushed out of the body with the
 T-21.b collider (same d_min as the skinned push). A target jump larger than ``teleport_m``
-(tracking jump, new person) resets the cloth to the target.
+(tracking jump, new person) resets the cloth to the target; for ``settle_s`` after a reset
+the speed limit ramps up from ``settle_speed`` (soft start).
 """
 
 import numpy as np
@@ -22,6 +23,7 @@ from arm.tryon.assets import SkinnedMesh
 from arm.tryon.collision_ti import TaichiCollider, ensure_taichi
 
 DT = 1.0 / 120.0
+SIM_WEIGHT_MAX = 0.6  # ASSETS.md: _SIM_WEIGHT is 0-0.6; larger values are clamped at load
 GRAVITY = (0.0, -9.81, 0.0)
 
 
@@ -66,13 +68,17 @@ class ClothSim:
         attach: float = 0.1,
         max_speed: float = 4.0,
         teleport_m: float = 0.25,
+        settle_s: float = 0.5,
+        settle_speed: float = 0.5,
         gravity=GRAVITY,
     ):
         _, prec = ensure_taichi()
         fp = ti.f64 if prec == "f64" else ti.f32
         self.np_fp = np.float64 if prec == "f64" else np.float32
         self.n = n = mesh.n_vertices
-        self.w = np.asarray(mesh.sim_weight, np.float64)
+        # runtime asset fix: the hoodie's hood has w = 1.0 (out of spec), i.e. no pull back to
+        # the body at all, and free-falls off the garment (PROGRESS T-70)
+        self.w = np.clip(np.asarray(mesh.sim_weight, np.float64), 0.0, SIM_WEIGHT_MAX)
         edges = mesh_edges(np.asarray(mesh.faces))
         colors = color_edges(edges, n)
         order = np.argsort(colors, kind="stable")
@@ -88,6 +94,8 @@ class ClothSim:
         self.k_iter = 1.0 - (1.0 - k) ** (1.0 / self.iters)  # per-iteration stiffness
         self.damping = float(sim.get("damping", 0.1))
         self.attach, self.max_speed = float(attach), float(max_speed)
+        self.settle_s, self.settle_speed = float(settle_s), float(settle_speed)
+        self._since_reset = 0.0
         self.gravity = tuple(float(g) for g in gravity)
         free = self.w > 0
         self.free_idx = np.nonzero(free)[0]
@@ -178,6 +186,7 @@ class ClothSim:
         self.t1.from_numpy(t)
         self.v.fill(0.0)
         self._prev_target = np.asarray(target, np.float64).copy()
+        self._since_reset = 0.0
         self.resets += 1
 
     def _collide(self) -> None:
@@ -202,9 +211,14 @@ class ClothSim:
         n_sub = int(np.clip(round(frame_dt / DT), 2, 4))
         dt = frame_dt / n_sub
         damp = (1.0 - self.damping) ** (dt / DT)
+        # soft start: after a reset the speed limit ramps up, so parts held only by edges
+        # (e.g. a hood with _SIM_WEIGHT 1) settle instead of dropping (PROGRESS T-70)
+        ramp = min(1.0, self._since_reset / self.settle_s) if self.settle_s > 0 else 1.0
+        vmax = self.settle_speed + (self.max_speed - self.settle_speed) * ramp
+        self._since_reset += frame_dt
         for j in range(n_sub):
             s = (j + 1) / n_sub
-            self._predict(s, dt, damp, self.max_speed, *self.gravity)
+            self._predict(s, dt, damp, vmax, *self.gravity)
             for _ in range(self.iters):
                 for c0, c1 in zip(self.color_offsets[:-1], self.color_offsets[1:], strict=True):
                     self._edges(c0, c1, self.k_iter)
