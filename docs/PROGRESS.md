@@ -45,6 +45,26 @@
 
 ---
 
+## 2026-12-05  T-62 視窗、鍵盤、手勢選單  [~]
+### T-62 視窗、鍵盤、手勢選單 — [~]（剩 `[HUMAN]` 實機操作）
+- `tryon/wardrobe.py` `Wardrobe`：每個 slot 一件，outer 可以不穿。提供 cycle、select（點正在穿的 outer 就脫掉）、toggle_outer，`outfit` 依 layer 由內而外排列。
+- `tryon/gestures.py`：`Tile`、`column_tiles`；`facing_camera` 用 world landmarks 判斷（肩線方向正確、偏轉 ≤ 60°，跟畫面長寬比無關）；`hand_points` 取腕與食指根的中點，再轉成鏡像後的顯示座標；`DwellSelector` 停留 1 秒觸發一次，要離開格子才會再觸發，追蹤短暫中斷 150 ms 內不會重設。
+- `tryon/guidance.py` `standing_hint`：no_person / too_close（腳或頭出框）/ too_far / move_left / move_right（以鏡像畫面的方向說明）。
+- `tryon/hud.py`：選單縮圖（有 `reports/thumbnails/` 的渲染縮圖就用，T-63 會產生，否則用素材的 preview）、停留進度條、站位提示、「Reconnecting camera...」橫幅、HUD（各階段耗時、fps、延遲、信心值、校正狀態）。文字只用 ASCII，因為 cv2 沒有中文字型。
+- `tryon/window.py`：`MirrorApp` 跑即時多程序管線（A 加 watchdog），影片來源會循環播放。按鍵依 SPEC 4.14（mac、Linux、Windows 的方向鍵代碼都有）。`CvDisplay` 是 OpenCV 視窗；Display 介面可以替換，測試用假顯示器加腳本按鍵。CLI 沒加 `--headless` 就開視窗，另有 `--hud`、`--windowed`。
+- 換裝：`Dresser.set_garments`（binding 依衣服 id 快取，約 0.15 秒一件）、`TryOnPipeline.set_outfit`（renderer 只加減有變的 mesh）。
+- Watchdog 修正：重啟最少間隔 1 秒。測試時發現子程序一啟動就死的情況下，watchdog 60 秒內重啟了 2516 次。
+- 測試：
+  - `test_gestures.py`（8 個）：停留 1 秒觸發且只觸發一次（時間誤差在一幀內）、經過不觸發、轉身 90°/180°/−75° 不觸發（30° 仍會觸發）、轉身打斷停留、離開再回來會再觸發、短暫中斷不重設。
+  - `test_window.py`：wardrobe、按鍵對應、選單涵蓋所有衣服、站位提示、繪圖；另有假顯示器跑完整 app 迴圈（換上衣、穿外套、HUD、全螢幕、離開）。
+- 未完成：
+  - C 鍵目前只重設 `Calibrator` 並在 HUD 顯示狀態，量到的體型還沒套到 Dresser（T-42.b 仍 blocked，Dresser 也還沒接 shape）。
+  - 即時模式下約 2 fps（dress 太慢），要等 T-21.b / T-81。
+- 目視：舉起的袖子後方有一塊灰色殘影，T-60 的抽幀也看得到，待查（可能是袖子背面或 body occluder 的邊緣）。
+- `[HUMAN]` 實機操作確認：`uv run arm-tryon --hud`（webcam）。用手在左右縮圖上停留 1 秒換裝，並試方向鍵、S、O、H、F、Q。
+
+---
+
 ## 2026-12-05  T-61 多程序與 shared memory  [x]
 ### T-61 多程序與 shared memory — [x]
 - `core/shm.py` `FrameRing`：單一 SharedMemory（header + N 個 slot：meta、33×7 landmarks、RGB 影格、uint8 遮擋遮罩）。用 slot 鎖加 header 鎖保證不撕裂，有即時（`read_latest`）和無損（`read_next`，writer 等 reader）兩種模式；另有 eos、heartbeat、`rewind_to_consumed`。決策見 D-15。

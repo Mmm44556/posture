@@ -97,5 +97,9 @@ def test_watchdog_restarts_stalled_writer():
         assert dog.check()  # stalled -> restart, resuming after the consumed frame
         assert v.killed == 1 and v.started == [0, 1]
         assert ring.latest_seq == 1
+        v.alive = False  # dies again at once: no restart within min_interval_s
+        assert not dog.check() and v.killed == 1
+        dog._last_restart -= dog.min_interval_s
+        assert dog.check() and v.killed == 2
     finally:
         ring.close()

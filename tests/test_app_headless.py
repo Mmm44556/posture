@@ -63,7 +63,7 @@ def test_cli_requires_source_and_out():
     from arm.tryon.cli import main
 
     assert main(["--headless"]) == 2
-    assert main([]) == 1  # windowed mode not available yet
+    assert main(["--headless", "--source", "x.mp4"]) == 2
 
 
 @needs_model

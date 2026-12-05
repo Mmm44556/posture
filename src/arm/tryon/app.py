@@ -82,10 +82,11 @@ class TryOnPipeline:
     def __init__(self, cfg: Config, intrinsics: CameraIntrinsics, outfit=DEFAULT_OUTFIT,
                  mirror: bool | None = None, region_map: Path = DEFAULT_PATH,
                  vision: bool = True):  # fmt: skip
-        assets = Path(cfg.assets_dir)
-        self.body = load_body(assets)
-        garments = [load_garment(assets / "garments" / g, self.body.rig) for g in outfit]
-        self.dresser = Dresser(self.body, garments, load_region_map(region_map))
+        self.assets = Path(cfg.assets_dir)
+        self.body = load_body(self.assets)
+        self._garments: dict = {}
+        self.outfit = tuple(outfit)
+        self.dresser = Dresser(self.body, self._load(self.outfit), load_region_map(region_map))
         self.pose = self.segmenter = None
         if vision:  # single-process mode; otherwise process A does pose + segmentation
             self.pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
@@ -100,6 +101,27 @@ class TryOnPipeline:
         self.renderer.set_body(self.body.meshes[0])
         for it in self.dresser.items:
             self.renderer.add_garment(it.key, it.garment.meshes[it.index])
+
+    def _load(self, ids):
+        for g in ids:
+            if g not in self._garments:
+                self._garments[g] = load_garment(self.assets / "garments" / g, self.body.rig)
+        return [self._garments[g] for g in ids]
+
+    def set_outfit(self, outfit) -> None:
+        """Switch garments at runtime (loads/binds on first use, then cached)."""
+        outfit = tuple(outfit)
+        if outfit == self.outfit:
+            return
+        old = {it.key for it in self.dresser.items}
+        self.dresser.set_garments(self._load(outfit))
+        new = {it.key: it for it in self.dresser.items}
+        for key in old - new.keys():
+            self.renderer.remove(key)
+        for key in new.keys() - old:
+            it = new[key]
+            self.renderer.add_garment(key, it.garment.meshes[it.index])
+        self.outfit = outfit
 
     def step(self, frame_id: int, ts: float, rgb: np.ndarray) -> tuple[np.ndarray, FrameLog]:
         """Synchronous: vision stages here, then ``apply``."""

@@ -34,12 +34,24 @@ class Dresser:
         self.foot_faces = allowed_faces_for(
             B.region, B.faces, region_ids_for(list(FOOTWEAR_REGIONS), region_map)
         )
+        self._cache: dict[str, list[_Bound]] = {}
         self.items: list[_Bound] = []
-        for g in garments:
+        self.set_garments(garments)
+
+    def _bind(self, g: Garment) -> list[_Bound]:
+        if g.id not in self._cache:
+            B = self.body.meshes[0]
             foot = g.slot == "footwear"
+            items = []
             for i, m in enumerate(g.meshes):
                 b = bind(B.positions, B.faces, m.positions, self.foot_faces if foot else None)
-                self.items.append(_Bound(f"{g.id}/{i}", g, i, foot, d_min_from_d0(b.d0)))
+                items.append(_Bound(f"{g.id}/{i}", g, i, foot, d_min_from_d0(b.d0)))
+            self._cache[g.id] = items
+        return self._cache[g.id]
+
+    def set_garments(self, garments: list[Garment]) -> None:
+        """Change the outfit; bindings are cached per garment id."""
+        self.items = [b for g in garments for b in self._bind(g)]
 
     def pose(self, rotations, collide: bool = True) -> dict[str, tuple[np.ndarray, np.ndarray]]:
         """Rotations (J,4) -> {"body": (V,3), (V,3)), "<garment>/<i>": ...} in model space."""

@@ -105,7 +105,9 @@ class Watchdog:
     vision: VisionProcess
     stale_s: float = 1.0
     startup_s: float = 15.0
+    min_interval_s: float = 1.0  # between restarts (a worker that dies at once is not spun)
     _started: float = 0.0
+    _last_restart: float = -1e9
 
     def __post_init__(self):
         self._started = time.monotonic()
@@ -121,6 +123,9 @@ class Watchdog:
         limit = self.stale_s if published else self.startup_s
         if not dead and now - ring.heartbeat < limit:
             return False
+        if now - self._last_restart < self.min_interval_s:
+            return False
+        self._last_restart = now
         v.kill()
         # lossless: seq s carries source frame s-1, so resume at frame index = consumed seq
         v.start(ring.rewind_to_consumed() if ring.lossless else 0)
