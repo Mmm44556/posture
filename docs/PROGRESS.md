@@ -45,6 +45,13 @@
 
 ---
 
+## 2026-12-05  T-34 rtmlib 後端（選配）  [!]
+### T-34 rtmlib 後端（選配）— [!] 待人工決定授權
+- 沒有實作。rtmlib（Apache-2.0）和 onnxruntime（MIT）的套件本身可以商用，但 RTMPose/RTMW 權重的**訓練資料**授權沒有確認：body7 / wholebody 權重用到的資料集有 COCO（標註 CC BY 4.0，圖片版權分散）、AIC、CrowdPose、MPII、PoseTrack、Halpe 等，其中幾個可能有研究限定條款。DECISIONS 依賴表原本就註明「權重訓練資料授權需另行確認」。依 CLAUDE.md 的授權規則，這需要人來判斷。
+- 需要的人工決定：確認可以採用的權重（例如只用 COCO 訓練的 RTMPose-m body），或決定不做這個選配後端。確認後才會安裝依賴並記錄授權。
+
+---
+
 ## 2026-12-05  T-70 PBD 布料（已拆成 T-70.a / b，原驗收條件不變）  [~]
 ### T-70 PBD 布料 — [~]（T-70.a [x]，T-70.b [!]）
 - `tryon/cloth.py`：

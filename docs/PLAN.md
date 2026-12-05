@@ -141,7 +141,7 @@
 - 做什麼：SPEC 4.4。
 - 驗收：合成「靜止 + 高斯雜訊」序列的抖動標準差降低 ≥ 70%；合成「等速移動」序列延遲 < 2 幀；預測模式下等速序列的誤差小於不預測。
 
-### [ ] T-34 rtmlib 後端（選配）
+### [!] T-34 rtmlib 後端（選配）
 - deps：T-31
 - 做什麼：rtmlib（Apache-2.0）+ onnxruntime（Mac 優先 CoreML EP），轉 33 點格式。
 - 驗收：介面與 MediaPipe 後端相同，可用 `--pose rtmlib` 切換；`make bench` 輸出兩者比較。
