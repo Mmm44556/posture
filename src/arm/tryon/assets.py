@@ -124,9 +124,20 @@ def quat_xyzw_to_wxyz(q: np.ndarray) -> np.ndarray:
 
 @dataclass
 class Texture:
+    """Encoded image (PNG/JPEG). ``data`` is either given or read lazily from ``path``."""
+
     name: str
     mime_type: str
-    data: bytes  # encoded image (PNG/JPEG)
+    _data: bytes | None = None
+    path: Path | None = None
+
+    @property
+    def data(self) -> bytes:
+        if self._data is None:
+            if self.path is None:
+                raise AssetError(f"texture {self.name} has no data")
+            self._data = Path(self.path).read_bytes()
+        return self._data
 
     def decode(self) -> np.ndarray:
         """Decode to (H, W, C) uint8 RGB(A)."""
@@ -295,7 +306,7 @@ def _texture(gltf: pygltflib.GLTF2, info) -> Texture | None:
         raw = gltf.get_data_from_buffer_uri(img.uri)
     else:
         return None
-    return Texture(name=img.name or f"image{tex.source}", mime_type=img.mimeType or "", data=raw)
+    return Texture(name=img.name or f"image{tex.source}", mime_type=img.mimeType or "", _data=raw)
 
 
 def _material(gltf: pygltflib.GLTF2, index: int | None) -> Material | None:
