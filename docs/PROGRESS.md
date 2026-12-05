@@ -26,6 +26,11 @@
 
 - **T-22.b 手肘彎 120° 的疊穿**：`elbows_flex_120` 下，帽 T 穿在外套內穿出 2.857%（光線比例；排除 A5 的 neck 光線後），白 T 穿在外套內穿出 1.321%，門檻是 0.5%。其他 7 個動作、14 個組合全部 < 0.5%。原因：手肘內側 LBS 讓身體和袖子體積塌陷，碰撞推出把外套袖子頂點推了最多 52 mm（白 T 26 mm），袖子三角形被拉長後切進內層。這跟 D-11 膝蓋摺疊面是同一類問題，逐點推出解決不了，要靠布料模擬、修正 blendshape，或美術調手肘權重（A2）。**需要決定**：(a) 接受成已知限制並定容忍值（例如極端動作 ≤ 3%），或 (b) 保持 [!]，等 M5 布料模擬或素材修正後再驗。測試目前用 strict xfail 加回歸鎖定；數字變好時測試會失敗，提醒更新。
 
+- **T-42.b 體型求解的兩個缺口**：
+  - (1) 胸圍量測定義未定（同 T-14.b）。沒有胸圍時，`BS_chest` 無法觀測，`BS_waist` 會吸收 0.22 × BS_chest，最差誤差 0.17。
+  - (2) `BS_thigh_girth` 只影響剪影臀寬（每單位 4.3 mm），網格量測和線性模型差約 1 mm，換算誤差 0.217，門檻 0.15。
+  - 建議：新增「大腿中段剪影寬度」量測（runtime 可以從分割遮罩量），用 `tools/` 從 ±1 形狀量出 base/delta 存到 `assets_meta/`。**需要決定**：(a) 同意新增這個量測，或 (b) 放寬 BS_thigh_girth 的門檻。
+
 ## 素材待修清單（交給美術）
 - A1 外套立領綁在 head，改綁 neck_01 / spine_03
 - A2 上衣手肘、A3 褲子膝蓋：加密網格、調權重
@@ -36,6 +41,23 @@
 - 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
 - A11 褲子（尤其黑色寬褲）的 `BS_thigh_girth` morph 不夠寬：+1 時大腿穿模 0.9–1.2%
 - A12 帽 T 的 `_SIM_WEIGHT` 最大 1.0（文件寫 0–0.6），請確認是否故意
+
+---
+
+## 2026-12-05  T-42 體型求解  [~]
+- 做了：`src/arm/core/bodyshape.py`。
+  - `ShapeModel`：basis 的 6 個量測，加上由 joint delta 推得、完全線性的 `hip_joint_width`。這個量可以從髖 landmark 量到，能把 BS_hip 和 BS_thigh_girth 分開。
+  - `solve`：lsq_linear，bounds [-1, 1]，以 sigma 加權，加 L2 正則；身高縮放用固定點迭代 20 輪（4 輪不收斂，最差 0.41）。
+  - `landmark_measures`、`landmark_height`、`silhouette_width`、`width_px_to_m`。
+  - `calibration_pose_ok`：正面、站直、雙手張開、關鍵點可見。
+  - `Calibrator`：WAITING → COLLECTING → DONE，取中位數。
+- 數字：
+  - 線性模型往返：100 組各參數 < 0.15；加 global scale 0.85–1.15 後，scale 誤差 < 0.01。
+  - T-14 實際量測（10 組隨機形狀，不含胸圍）：shoulder、hip、leg_length 的誤差 ≤ 0.002；chest 0.86 和 waist 0.17 受缺胸圍影響。
+  - 若補上胸圍值：除 thigh_girth（0.217）外都 < 0.06。
+- 測試：`tests/test_bodyshape.py`，10 項。
+- 狀態：T-42.a [x]，T-42.b [!]（見待人工決定）。
+- 下一輪注意事項：M4 剩 T-42.b（BLOCKED）。下一個是 M5，先看 PLAN 的 T-50 渲染器。
 
 ---
 
