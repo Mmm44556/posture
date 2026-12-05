@@ -113,7 +113,7 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 | rtmlib（選配） | 未安裝 | RTMPose/RTMW 推論 | Apache-2.0 | T-34 時安裝並重新檢查；權重訓練資料授權需另行確認 |
 | onnxruntime（選配） | 未安裝 | rtmlib 後端 | MIT | 同上 |
 | Unity 6（6000.6.12f1）+ URP 17.6.0 | — | 前端渲染、合成、UI（D-19） | Unity 服務條款（可商用） | 不在 Python 依賴樹，`check_licenses.py` 不檢查 |
-| glTFast（com.unity.cloud.gltfast） | M1 安裝時填 | Unity 匯入 glb | Apache-2.0 | |
+| glTFast（com.unity.cloud.gltfast） | 6.21.0 | Unity 匯入 glb | Apache-2.0 | |
 
 值得注意的間接依賴：`certifi` 是 MPL-2.0（檔案層級的弱 copyleft，未修改原始碼可商用）；mediapipe 會帶入 matplotlib（PSF）與 sounddevice（MIT，內含 PortAudio）。
 
