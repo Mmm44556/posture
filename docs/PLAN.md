@@ -272,10 +272,17 @@
 - 做什麼：記憶體/資源監控、相機斷線重連、例外自動恢復。
 - 驗收：headless 連續跑 30 分鐘影片迴圈，記憶體成長 < 5%；模擬相機斷線後自動重連；`[HUMAN][M4]` 實機 2 小時測試。
 
-### [ ] T-83 合成效能（ROI）
+### [~] T-83 合成效能（ROI）（已拆成 T-83.a / b）
 - deps：T-80
 - 做什麼：T-80 量到 composite 在 1080×1920 時 p50 152 ms。改成只在衣服 bbox 加 `margin_px` 的範圍內運算，羽化和陰影的模糊在降解析度上做，前景 EMA 改用 uint8 或 float16。
 - 驗收：輸出跟目前版本逐像素差 ≤ 2（uint8，p99）；`[M4]` render + composite p95 ≤ 10 ms（`make bench`）。
+
+#### [x] T-83.a ROI 合成
+- 驗收：輸出跟 `composite_reference`（原本的全畫面版本）逐像素差 p99 ≤ 2；composite 在 1080×1920 降到 p50 9 ms / p95 10.6 ms（原本 p50 152 ms）。
+
+#### [!] T-83.b render + composite p95 ≤ 10 ms
+- 驗收：`[M4]` render + composite p95 ≤ 10 ms（`make bench`）。
+- BLOCKED：試過 ROI、陰影半解析度模糊、cv2 多執行緒運算合併、鏡像併入複製、前景羽化只在前景範圍內做，目前 p95 16.0 ms（render 6.1 + composite 10.6）。剩下的是 ROI 內約 100 萬像素的逐元素運算，CPU 路線估計最低 6–7 ms，要到 10 ms 以內需要把合成移進 GPU 渲染器（shader 裡做羽化、遮擋、陰影）。整體延遲估計 p95 67 ms，低於 100 ms 預算。見 PROGRESS「待人工決定」。
 
 ### [ ] T-84 分割效能
 - deps：T-80

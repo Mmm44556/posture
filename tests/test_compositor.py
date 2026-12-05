@@ -2,6 +2,7 @@
 
 import cv2
 import numpy as np
+import pytest
 
 from arm.tryon.compositor import Compositor
 
@@ -78,3 +79,43 @@ def test_output_resize():
     cam, g, fg = _scene()
     out = Compositor(output_size=(80, 60)).composite(cam, g, fg)
     assert out.shape == (60, 80, 3)
+
+
+# ---------------------------------------------------------------- T-83: ROI fast path
+def _roi_scene(h=480, w=360, seed=0):
+    rng = np.random.default_rng(seed)
+    cam = rng.integers(0, 256, (h, w, 3), np.uint8)
+    g = np.zeros((h, w, 4), np.uint8)
+    cv2.ellipse(g, (w // 2, h // 2 + 20), (w // 4, h // 3), 0, 0, 360, (210, 180, 150, 255), -1)
+    g = cv2.GaussianBlur(g, (5, 5), 0)
+    g[..., :3] = (g[..., :3].astype(np.float32) * g[..., 3:4] / 255).astype(np.uint8)
+    fg = np.zeros((h, w), np.float32)
+    cv2.circle(fg, (w // 2, h // 5), h // 8, 1.0, -1)
+    cv2.circle(fg, (w // 2 + w // 5, h // 2), h // 20, 1.0, -1)  # a hand over the garment
+    return cam, g, fg
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+@pytest.mark.parametrize("mirror", [True, False])
+def test_roi_matches_reference(seed, mirror):
+    cam, g, fg = _roi_scene(seed=seed)
+    fast, ref = Compositor(mirror=mirror), Compositor(mirror=mirror)
+    for k in range(3):  # several frames: the foreground EMA must agree too
+        shift = np.roll(fg, 5 * k, axis=1)
+        a = fast.composite(cam, g, shift)
+        b = ref.composite_reference(cam, g, shift)
+        d = np.abs(a.astype(int) - b.astype(int)).max(-1)
+        assert np.percentile(d, 99) <= 2 and d.max() <= 8, (k, d.max())
+
+
+def test_roi_leaves_far_pixels_bit_identical_and_handles_empty_layer():
+    cam, g, fg = _roi_scene()
+    c = Compositor(mirror=False)
+    out = c.composite(cam, g, fg)
+    ys, xs = np.nonzero(g[..., 3])
+    m = c.margin_px + 10
+    far = np.ones(cam.shape[:2], bool)
+    far[max(0, ys.min() - m) : ys.max() + m, max(0, xs.min() - m) : xs.max() + m] = False
+    assert (out[far] == cam[far]).all()
+    empty = np.zeros_like(g)
+    np.testing.assert_array_equal(Compositor(mirror=False).composite(cam, empty, fg), cam)
