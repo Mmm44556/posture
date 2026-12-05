@@ -31,6 +31,18 @@
 
 ---
 
+## 2026-12-05  T-10 glTF 解析器  [x]
+- 做了什麼：`src/arm/tryon/assets.py`：`read_accessor`（處理沒有 bufferView 的情況、byteStride、normalized 整數、sparse 替換、MAT4 column-major 轉換、越界檢查）；`Rig`（skin 順序的名稱、父索引、靜止 TRS `[w,x,y,z]`、IBM、armature 根變換，以及 `differences()` 比對）；`SkinnedMesh`（positions/normals/uv/faces/joints/weights(重新正規化)/weights_raw/morph 位置與法線/region(四捨五入)/sim_weight/material）；`Material` + `Texture`（PNG 原始 bytes，`decode()` 用 cv2）；`load_glb / load_body / load_garment(body_rig=…) / load_garment_index`。
+- 測試：`tests/test_assets_gltf.py`。實際素材：人體 6,183 頂點、10,920 面、8 個 morph 都非零；sparse 解出的非零列數 ≤ sparse.count；T 恤 morph 非零；人體與 8 件衣服的權重總和誤差 < 1e-4；`_REGION` 四捨五入後是整數，人體是 0–15；三角面數等於 garment.json 的 `tri_count`；4 張 PNG 貼圖可解成 1024×1024。合成 glTF：byteStride 交錯排列、normalized u8/i16、sparse（有 base 與沒有 base）、越界。
+- 量測數字：71 passed。
+- 問題與處理（ASSETS.md 描述跟實際不同）：
+  1. **sparse 用在人體，不是衣服**：人體 8 個 morph 中有 7 個用 sparse 儲存；8 件衣服全部是 dense。驗收要求的「T 恤 morph 非零」仍然成立；sparse 改用人體檔和合成資料驗證。
+  2. **帽 T 的 `_SIM_WEIGHT` 最大到 1.0**（ASSETS.md 寫 0–0.6）：1,251 個頂點 > 0.6，都在區域 14/15（推測是帽子）。T-70 要注意：權重 1.0 代表軟約束權重 = 0，完全不受蒙皮目標拉回。
+  3. 素材裡沒有任何 byteStride 或 normalized accessor（都用合成資料測）。
+- 下一輪注意事項：T-11（Rig 與 FK）。armature 節點 `TRYON_RIG` 是單位變換，但 `Rig.root_transform` 已經保留它，FK 要乘上。
+
+---
+
 ## 2026-12-05  T-04 依賴授權表  [x]
 - 做了什麼：加入核心 runtime 依賴（numpy、scipy、mediapipe、taichi、pygfx、wgpu、rendercanvas、pygltflib），trimesh 放 dev group。`tools/check_licenses.py`：檢查 `arm` 的 runtime 依賴樹（評估 marker），授權依序取自 License-Expression → classifier → License 欄位 → dist-info 內 LICENSE 檔的內文；GPL/AGPL/非商用/研究限定就失敗，判斷不出來的也失敗（要人工確認後加進 `OVERRIDES`）。`--all` 檢查所有已安裝套件，`--markdown` 輸出表格。已加入 `make check`。DECISIONS 依賴表補上版本，並附 45 個套件的完整明細；新增 D-10（不另裝 opencv-python）。
 - 測試：`tests/test_check_licenses.py`（分類規則 15 例、依賴樹範圍、實際環境通過）。

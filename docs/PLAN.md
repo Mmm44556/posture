@@ -30,7 +30,7 @@
 
 ## M1 素材載入、骨架與蒙皮
 
-### [ ] T-10 glTF 解析器
+### [x] T-10 glTF 解析器
 - deps：T-02
 - 做什麼：`tryon/assets.py` 的 accessor 解析（含 sparse、normalized、byteStride）、讀取 mesh/skin/node/material/image。
 - 驗收：人體讀到 6,183 頂點、10,920 三角面、8 個 morph target 且非全零；T 恤 morph target 至少一個非零（證明 sparse 有讀到）；每件衣服權重總和誤差 < 1e-4；`_REGION` 四捨五入後為整數。
