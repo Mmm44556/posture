@@ -64,3 +64,29 @@ def test_cli_requires_source_and_out():
 
     assert main(["--headless"]) == 2
     assert main([]) == 1  # windowed mode not available yet
+
+
+@needs_model
+def test_multiprocess_matches_sync(clip, tmp_path):
+    """Same video: the multi-process run (vision in process A over a lossless ring) gives the
+    same frames and the same pose results as --sync."""
+    from arm.config import Config
+    from arm.tryon.app import run_headless
+
+    cfg = Config()
+    cfg.assets_dir, cfg.models_dir = str(ROOT / "assets"), str(ROOT / "models")
+    res = {}
+    for sync in (True, False):
+        d = tmp_path / ("sync" if sync else "mp")
+        d.mkdir()
+        s = run_headless(cfg, str(clip), str(d / "out.mp4"), sync=sync,
+                         landmarks_path=str(d / "lm.jsonl"))  # fmt: skip
+        assert s["frames"] == N and s["restarts"] == 0
+        res[sync] = [json.loads(x) for x in (d / "lm.jsonl").read_text().splitlines()]
+    a, b = res[True], res[False]
+    assert [x["frame_id"] for x in a] == [x["frame_id"] for x in b] == list(range(N))
+    for x, y in zip(a, b, strict=True):
+        assert (x["landmarks"] is None) == (y["landmarks"] is None)
+        if x["landmarks"] is not None:
+            for k in ("world", "image", "visibility"):
+                np.testing.assert_allclose(x["landmarks"][k], y["landmarks"][k], atol=1e-5)

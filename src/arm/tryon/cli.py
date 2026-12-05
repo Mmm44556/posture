@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-mirror", action="store_true", help="do not mirror the output")
     parser.add_argument("--log", help="per-frame JSON-lines log (default: <out>.log.jsonl)")
     parser.add_argument("--max-frames", type=int, help="stop after N frames")
+    parser.add_argument("--landmarks-out", help="filtered landmarks per frame (JSON lines)")
     parser.add_argument(
         "--print-config", action="store_true", help="print the resolved config and exit"
     )
@@ -54,14 +55,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.out or not args.source:
         print("arm-tryon: --headless needs --source and --out", file=sys.stderr)
         return 2
-    if not args.sync:
-        print("arm-tryon: multi-process mode is not implemented yet (T-61); running --sync",
-              file=sys.stderr)  # fmt: skip
     from arm.tryon.app import DEFAULT_OUTFIT, run_headless
 
     outfit = tuple(args.outfit.split(",")) if args.outfit else DEFAULT_OUTFIT
     summary = run_headless(cfg, args.source, args.out, outfit, args.log, args.max_frames,
-                           mirror=False if args.no_mirror else None)  # fmt: skip
+                           mirror=False if args.no_mirror else None, sync=args.sync,
+                           landmarks_path=args.landmarks_out)  # fmt: skip
     print(json.dumps(summary))
     return 0
 

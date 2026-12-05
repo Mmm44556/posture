@@ -207,7 +207,7 @@
 - 做什麼：`arm-tryon --source video.mp4 --headless --out out.mp4 --sync`，單程序同步跑完整管線。
 - 驗收：用合成或真人影片 fixture 產出 MP4，幀數一致；每幀 JSON log 含各階段耗時；處理過程無例外。
 
-### [ ] T-61 多程序與 shared memory
+### [x] T-61 多程序與 shared memory
 - deps：T-60
 - 做什麼：程序 A/B 分離（SPEC 2）、ring buffer、watchdog 重啟。
 - 驗收：ring buffer 單元測試（覆寫、讀最新、無撕裂）；人為 kill 程序 A 後 3 秒內恢復；headless 多程序模式輸出與 `--sync` 模式的姿態結果一致（同一影片）。

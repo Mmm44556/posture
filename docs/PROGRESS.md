@@ -45,6 +45,20 @@
 
 ---
 
+## 2026-12-05  T-61 多程序與 shared memory  [x]
+### T-61 多程序與 shared memory — [x]
+- `core/shm.py` `FrameRing`：單一 SharedMemory（header + N 個 slot：meta、33×7 landmarks、RGB 影格、uint8 遮擋遮罩）。用 slot 鎖加 header 鎖保證不撕裂，有即時（`read_latest`）和無損（`read_next`，writer 等 reader）兩種模式；另有 eos、heartbeat、`rewind_to_consumed`。決策見 D-15。
+- `core/vision.py`：`vision_main`（程序 A：source → pose → segment → ring）、`VisionProcess`（spawn）、`Watchdog`（死掉或 heartbeat 過期 1 秒就重啟；無損模式從下一個沒讀的幀續跑）。
+- `tryon/app.py`：`TryOnPipeline.apply / step_packet`（程序 B），`run_headless(sync=False)` 改走 ring 加 watchdog；CLI 不加 `--sync` 就是多程序；新增 `--landmarks-out`（每幀濾波後 landmarks，JSON lines）。
+- 測試：
+  - `test_shm.py`：往返、覆寫與讀最新、回傳是複本、無損等待與順序、rewind 與 eos、跨程序不撕裂（360×640 影格、2 個 slot、400 幀全速寫入）。
+  - `test_vision_process.py`：kill -9 後由 watchdog 重啟，3 秒內恢復（實測整個測試 1.25 秒，含首次啟動）；writer 卡住也會重啟。
+  - `test_app_headless.py::test_multiprocess_matches_sync`：同一影片下兩種模式的幀數相同、landmarks 一致（容差 atol 1e-5）。
+- 現況：多程序總耗時跟 sync 差不多（20 幀約 11 秒），因為瓶頸在程序 B 的 dress（numpy，約 460 ms/幀），要等 T-21.b / T-81。
+- 尚未做（屬於 T-62 視窗）：顯示「重新連線中」畫面。目前 `Watchdog.check()` 回傳 True，呼叫端據此顯示。
+
+---
+
 ## 2026-12-05  T-60 Headless 端到端  [x]
 ### T-60 Headless 端到端 — [x]
 - `src/arm/tryon/app.py`：`TryOnPipeline.step`（pose → One Euro → segment → retarget → place → Dresser → render + LightEstimator → Compositor 鏡像）與 `run_headless`（MP4 或 PNG 輸出 + `<out>.log.jsonl` 每幀各階段 ms）。無人幀直接輸出鏡像相機畫面並重置濾波。

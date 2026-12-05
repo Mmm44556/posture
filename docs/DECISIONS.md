@@ -52,6 +52,12 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **spine 位置對齊**：pelvis 依 SPEC 用髖線加軀幹向上方向，剩下的胸腔旋轉平均分成三節，再繞 spine_01 擺動，讓 spine_03 落在肩點推得的位置。頸部的基準點和鎖骨因此跟分配方式無關。
 - **合成 fixture 的 spine 模型**改成「一個旋轉平均分到三節（世界座標）」，跟 retarget 的假設一致（rom_poses 的 twist_*_30 也是這樣做的）。三節各自獨立隨機的舊模型下，單根 spine 骨頭方向平均誤差 3.4°。這屬於看不出來的資訊，不是實作錯誤。
 
+## D-15 程序間 ring buffer 與 watchdog（T-61）
+- **同步方式用鎖，不用 seqlock**：`FrameRing` 每個 slot 一把鎖、header 一把鎖（`multiprocessing.Lock`，POSIX semaphore）。Apple Silicon 是 ARM 弱記憶體序，Python 沒有 memory fence，純 seqlock 不能保證另一個程序看到的寫入順序；semaphore 本身就是完整的 barrier。writer 永遠寫最舊的 slot，reader 讀最新的，slot ≥ 3 時兩者幾乎不會搶同一把鎖。
+- **兩種模式**：即時（writer 不等待，`read_latest`，可以跳幀）、無損（headless 多程序；writer 等 reader，避免覆寫沒讀過的 slot，`read_next` 依序讀）。headless 多程序因此跟 `--sync` 幀幀一致。
+- **watchdog**：程序 A 死掉，或 heartbeat 超過 1 秒沒更新（啟動期限 15 秒，涵蓋載入模型），就 kill 再重啟。無損模式重啟前先 `rewind_to_consumed`，丟掉已發布但還沒讀的幀，A 從下一個沒讀的幀重新開始（seq s 對應來源第 s−1 幀）。重啟後 pose tracker 從零開始，重啟點附近的姿態可能跟 sync 略有差異，這是可接受的。
+- 濾波（One Euro）放在程序 B（SPEC 2），程序 A 只送原始 landmarks。
+
 ---
 
 ## 依賴授權表

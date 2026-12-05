@@ -1,0 +1,129 @@
+"""Vision process A (SPEC 2): FrameSource -> pose -> segmentation -> ``FrameRing``.
+
+``VisionProcess`` starts the worker (``spawn`` context) and ``Watchdog`` restarts it when it
+dies or stops beating. A finite source sets ``eos`` on the ring when it ends. In lossless
+mode a restart resumes from the frame after the last one the reader consumed (the pose
+tracker restarts cold, so poses right after a restart may differ slightly).
+"""
+
+from __future__ import annotations
+
+import multiprocessing as mp
+import os
+import time
+from dataclasses import dataclass
+
+from arm.config import Config
+from arm.core.shm import FrameRing
+
+
+def vision_main(ring: FrameRing, cfg: Config, source: str, start_frame: int = 0,
+                realtime: bool = False, loop: bool = False) -> None:  # fmt: skip
+    """Worker entry point (runs in process A)."""
+    from arm.core.capture import open_source
+    from arm.core.pose import MediaPipePose
+    from arm.core.segment import Segmenter
+
+    pid = os.getpid()
+    ring.beat(pid)
+    c = cfg.camera
+    src = open_source(source, width=c.width, height=c.height, fps=c.fps, loop=loop,
+                      realtime=realtime)  # fmt: skip
+    pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
+                         cfg.pose.lock_lost_frames)  # fmt: skip
+    seg = Segmenter(cfg.models_dir)
+    try:
+        for _ in range(start_frame):  # resume a finite source after a restart
+            if src.read() is None:
+                break
+            ring.beat()
+        for i, (_, ts, rgb) in enumerate(src):
+            if ring.closed:
+                return
+            fid = start_frame + i
+            t = time.perf_counter()
+            lm = pose.process(rgb, ts, fid)
+            t_pose = (time.perf_counter() - t) * 1000
+            t = time.perf_counter()
+            occ = seg.occluders(rgb, ts, *((lm.image, lm.visibility) if lm else ()))
+            t_seg = (time.perf_counter() - t) * 1000
+            if ring.write(fid, ts, rgb, lm, occ, {"pose": t_pose, "segment": t_seg}) < 0:
+                return  # closed while waiting
+        ring.set_eos()
+    finally:
+        pose.close()
+        seg.close()
+        src.close()
+        ring.close()
+
+
+class VisionProcess:
+    """Owns process A. ``start(start_frame)``, ``kill()``, ``stop()``, ``alive``."""
+
+    def __init__(self, ring: FrameRing, cfg: Config, source: str, realtime: bool = False,
+                 loop: bool = False, ctx=None):  # fmt: skip
+        self.ring, self.cfg, self.source = ring, cfg, source
+        self.realtime, self.loop = realtime, loop
+        self.ctx = ctx or mp.get_context("spawn")
+        self.proc: mp.Process | None = None
+        self.restarts = 0
+
+    def start(self, start_frame: int = 0) -> None:
+        self.ring.beat()  # grace period starts now
+        self.proc = self.ctx.Process(
+            target=vision_main, name="arm-vision", daemon=True,
+            args=(self.ring, self.cfg, self.source, start_frame, self.realtime, self.loop),
+        )  # fmt: skip
+        self.proc.start()
+
+    @property
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.is_alive()
+
+    @property
+    def pid(self) -> int | None:
+        return None if self.proc is None else self.proc.pid
+
+    def kill(self) -> None:
+        if self.proc is not None and self.proc.is_alive():
+            self.proc.kill()
+        if self.proc is not None:
+            self.proc.join(2.0)
+
+    def stop(self, timeout: float = 3.0) -> None:
+        self.ring.close_writer()
+        if self.proc is not None:
+            self.proc.join(timeout)
+        self.kill()
+
+
+@dataclass
+class Watchdog:
+    """Restart process A when it died (before the end of its source) or its heartbeat is
+    older than ``stale_s``. ``startup_s`` covers model loading after a (re)start."""
+
+    vision: VisionProcess
+    stale_s: float = 1.0
+    startup_s: float = 15.0
+    _started: float = 0.0
+
+    def __post_init__(self):
+        self._started = time.monotonic()
+
+    def check(self) -> bool:
+        """Call regularly from process B; True when a restart happened (show 'reconnecting')."""
+        ring, v = self.vision.ring, self.vision
+        if ring.eos_seq >= 0:
+            return False
+        now = time.monotonic()
+        dead = not v.alive
+        published = ring.latest_seq > 0 and ring.heartbeat > self._started
+        limit = self.stale_s if published else self.startup_s
+        if not dead and now - ring.heartbeat < limit:
+            return False
+        v.kill()
+        # lossless: seq s carries source frame s-1, so resume at frame index = consumed seq
+        v.start(ring.rewind_to_consumed() if ring.lossless else 0)
+        v.restarts += 1
+        self._started = time.monotonic()
+        return True
