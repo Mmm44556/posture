@@ -49,6 +49,28 @@
 
 ---
 
+## 2026-12-06  Unity 前端：MakeHuman 測試角色 + 逐骨 retarget（D-21）  [x]
+- 做了什麼：
+  - `armirror-avatar/out/avatar.fbx` 複製到 Unity `Assets/Characters/Avatar/`（原目錄未改）。匯入設定：Humanoid（55 根骨頭對應，沒有紅骨，不需要 Enforce T-Pose）、Scale 1、身高約 1.75 m（Hips 0.923 m）。貼圖抽到 `Textures/`（normal map 已設定類型），材質改成 URP Lit。
+  - 新增 `AvatarDriver`：用隱藏的 CC0 骨架逐骨轉移（D-21）。角色身體和眼睛只寫深度，畫面上只看得到衣服和鞋。
+  - CC0 的 Outfit 停用，`OutfitBinder` 移到 Outfit 物件上，跟著一起停用。
+  - M2 重做：`ArmWaveTest` 掛在角色上，骨頭是 `mixamorig:LeftArm`；Python 送姿勢時自動暫停。
+- 量測數字：
+  - EditMode 13/13 通過。
+  - 骨段方向誤差：rest 0.0°；6 個姿勢中手臂、腿、頸都是 0.0°，pelvis→neck 最大 4.3°，與 root yaw 無關。
+  - 用 bench 影片串流時 LivePose 為 true，左右上臂方向誤差 0.00°。
+  - Play 時不跑 Python，左上臂仰角在 −24° 到 +5.5° 之間擺動。
+- 素材分析（avatar.fbx）：64 關節、4 個 mesh（body 8712 頂點、眼睛 low-poly、male_casualsuit06 3708、shoes06 1594），沒有 morph、沒有動畫。左臂在 glTF 慣例的 +x（正確）。
+- 已知限制：
+  - T 恤和牛仔褲是同一個 mesh（male_casualsuit06），不能分開換。
+  - NPC 等級的品質，上衣有 MakeHuman logo。
+  - 只是測試素材，會被替換。
+  - 衣服沒有 `_SIM_WEIGHT` 屬性，PBD 布料要另外決定哪些頂點要模擬。
+  - HumanPoseHandler（muscle space）方案誤差 60–155°，已放棄（D-21）。
+- 下一輪注意事項：
+  - PBD 布料移植到 Unity（D-16 的著色 Gauss-Seidel）。
+  - 要在 Play 時試 Mixamo 動畫，得先把 `AvatarDriver.drive` 關掉。
+
 ## 2026-12-06  Unity 前端 M5：分割遮罩 + 遮擋合成（D-19、D-20）  [x]
 - 做了什麼：Python 串流時跑分割（與姿態重疊），`core/segment.occluder_alpha` 羽化後寫進 ring 的 alpha（`--no-mask` 可關）。Unity：預設穿搭（白 T、牛仔褲、白球鞋）複製進專案，`OutfitBinder` 把衣服綁到人體骨架、人體改成只寫深度的遮擋體；`CameraBackground` 加前景層（`ArmMirror/CameraForeground`，遮罩當 alpha，O 鍵切換）。關掉 SSAO、開 Run In Background、平行光改從相機側照（D-20）。
 - 量測數字：Unity EditMode 10 個測試全過（新增 3 件衣服各一個：綁到人體骨架後的變形與用自己骨架完全一致，誤差 < 0.1 mm）。bench 影片串流：畫面配對 238/238、遮罩旗標每幀都有；Editor 約 430 fps。

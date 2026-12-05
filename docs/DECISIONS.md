@@ -98,6 +98,19 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **Run In Background 開啟**：試衣鏡要在視窗失去焦點時繼續跑（也讓 Editor 的 Play 模式在背景更新，方便驗證）。
 - **光源**暫時固定：平行光從相機這一側斜上方照向人。依相機畫面估計環境光（Python `LightEstimator` 的做法）之後再移植。
 
+## D-21 換角色時的 retarget 放在 Unity：隱藏的 CC0 骨架逐骨轉移（2026-12-06）
+- **背景**：新的測試角色是 MakeHuman 產生的 `avatar.fbx`（mixamorig 骨架，64 關節，A-pose）。Python 端的 retarget 輸出的是 CC0 骨架（TRYON_RIG_v1，22 關節）相對靜止姿勢的旋轉。
+- **比較過的做法**：
+  - (A) Unity 保留一副隱藏的 CC0 骨架接收 Python 的旋轉，再把姿勢轉到角色身上。Python 不變；換角色只動 Unity。
+  - (B) Python 內建 CC0→mixamorig 對照表，直接輸出 mixamorig 旋轉。前端角色的靜止姿勢會漏進 `core/`，每換一個角色都要改 Python 和封包格式。
+- **選 A**。轉移方法原本用 Unity 的 `HumanPoseHandler`（muscle space）：替 CC0 骨架在 runtime 建 Humanoid Avatar，然後 GetHumanPose → SetHumanPose。實測靜止姿勢的上臂方向就差 60.8°；把 root 轉 90°、180° 後誤差分別變成 97.9°、144.3°，隨機姿勢的中位數誤差 100–155°。原因是 runtime 建出的 Humanoid 參考姿勢和 A-pose 的 FBX 對不上，難以除錯，**所以放棄 muscle space**。
+- **實際做法**（`AvatarDriver`）：22 個 CC0 關節 1:1 對應到 Unity HumanBodyBones。
+  - 初始化時兩副骨架都在靜止姿勢。先把角色逐骨轉到和 CC0 同方向（以骨頭→子關節的方向為準），消掉 A-pose 和 CC0 靜止姿勢的差異。
+  - 每幀對每根骨頭（root 相對的世界旋轉）：`target = (source · source_rest⁻¹) · target_aligned_rest`。
+  - Root 位置和旋轉跟著 CC0。Hips 的高度用角色自己的值，兩者只差 1 cm。
+- **精度**：EditMode 測試用 `pose_roundtrip.json` 的 6 個姿勢比對 10 條骨段的方向。手臂、腿、頸的誤差都是 0.0°。只有 pelvis→neck 跨過比例不同的整條脊椎，最大 4.3°。結果和 root 的 yaw 無關。
+- **限制**：手指、臉沒有驅動，CC0 也沒有這些關節。角色手臂的扭轉分布跟 CC0 一樣集中在 upperarm／lowerarm，mixamorig 的 twist 骨不動。
+
 ---
 
 ## 依賴授權表
@@ -179,3 +192,5 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 | MediaPipe selfie_multiclass_256x256（float32/1） | Apache-2.0 | 官方 model card「Multiclass Segmentation」（2023-05），查證方式同上。類別：0 背景、1 頭髮、2 身體皮膚、3 臉部皮膚、4 衣服、5 其他（T-32 仍要從 metadata 驗證） |
 | TRYON_BODY_v1 | CC0 | Blender Studio Human Base Meshes v1.4.1 |
 | garments/* | internal（作者 blender-mcp） | 商用前需確認貼圖來源 |
+| MakeHuman system assets（`avatar.fbx` 的人體、衣服、鞋、眼睛、貼圖） | CC0 | 官方說明 system assets 為 CC0：https://static.makehumancommunity.org/about/license.html 、https://static.makehumancommunity.org/assets/assetpacks/index.html 。下載的 zip 裡沒有 LICENSE 檔，素材檔頭也沒寫授權。社群的部分眼睛材質包是 CC-BY，**未使用**。測試用素材，之後會換掉 |
+| MPFB（MakeHuman Blender 外掛） | GPLv3 | 只是生成工具，在 `armirror-avatar/` 裡由 Blender 執行。GPL 不涵蓋它產生的輸出，也不進 runtime 或任何發佈物 |
