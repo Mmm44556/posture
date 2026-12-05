@@ -15,7 +15,7 @@ import numpy as np
 
 from arm.core import quat
 from arm.core.capture import CameraIntrinsics
-from arm.core.landmarks import JOINT_POINTS, N_LANDMARKS, OFFSET_POINTS, Landmarks
+from arm.core.landmarks import N_LANDMARKS, LandmarkModel, Landmarks  # noqa: F401 (re-export)
 from arm.core.rig import Rig, trs_matrix
 
 # Hinge axes in the joint's local frame, positive angle = flexion (from rom_poses.json:
@@ -35,29 +35,6 @@ RANDOM_CAP_DEG = {
 }  # fmt: skip
 ELBOW_MAX_DEG, KNEE_MAX_DEG = 140, 110
 HIP_IDX = (23, 24)
-
-
-class LandmarkModel:
-    """Precomputed per-landmark carrier joint and local-frame point for one rig."""
-
-    def __init__(self, rig: Rig):
-        self.rig = rig
-        rest = rig.fk()
-        self.joint = np.zeros(N_LANDMARKS, np.int64)
-        self.local = np.zeros((N_LANDMARKS, 4))
-        self.local[:, 3] = 1.0
-        for i, name in JOINT_POINTS.items():
-            self.joint[i] = rig.idx(name)
-        for i, (name, p) in OFFSET_POINTS.items():
-            j = rig.idx(name)
-            self.joint[i] = j
-            self.local[i] = np.linalg.inv(rest[j]) @ np.array([*p, 1.0])
-
-    def positions(self, rotations=None, root: np.ndarray | None = None) -> np.ndarray:
-        """(...,33,3) landmark positions in glTF world."""
-        world = self.rig.fk(rotations, root)  # (...,J,4,4)
-        m = world[..., self.joint, :, :]  # (...,33,4,4)
-        return np.einsum("...ij,...j->...i", m, np.broadcast_to(self.local, m.shape[:-1]))[..., :3]
 
 
 @dataclass

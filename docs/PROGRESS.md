@@ -39,6 +39,28 @@
 
 ---
 
+## 2026-12-05  T-41 擺放（solvePnP）與座標轉換  [x]
+- 做了：`src/arm/core/placement.py`。
+  - 座標轉換：`CV_TO_GL = diag(1,-1,-1)`、`cv_to_gl`/`gl_to_cv`、`transform_cv_to_gl`。
+  - `gl_projection(K)`：由內參建出 OpenGL 投影矩陣，投影結果跟 OpenCV 像素一致（誤差 < 1e-6 px），T-50 渲染器會用到。
+  - `solve_translation`：給定旋轉時，平移的封閉解。
+  - `Placer`：初始旋轉 = CV_TO_GL（retarget 已在相機軸向），用 solvePnP 精修，以 0.3 權重 slerp 融合，再用封閉解重算平移；平移可選用 One Euro 平滑。
+  - `LandmarkModel` 從 synthetic.py 搬到 landmarks.py（runtime 需要），synthetic 仍可匯入。
+- 數字（pelvis 位置誤差、重投影誤差，1080p）：
+
+  | fixture | pelvis 平均 | pelvis 最大 | 重投影平均 |
+  |---|---|---|---|
+  | rom_poses | 0.0 mm | 0.1 mm | 0.01 px |
+  | random_200 | 2.5 mm | 16.8 mm | 0.23 px |
+  | random_200_noisy（5 mm / 0.002） | 13.5 mm | 60 mm | 4.5 px |
+  | seq_00（同樣雜訊） | 13.6 mm | 50 mm | 4.6 px |
+
+  門檻 < 3 cm、< 4 px 用乾淨 fixtures 驗。有雜訊的另外檢查：中位數 < 3 cm、最大 < 8 cm、< 8 px。
+- 測試：`tests/test_placement.py`，9 項。
+- 下一輪注意事項：下一個任務是 T-42 體型求解。
+
+---
+
 ## 2026-12-05  T-40 Retarget 核心  [x]
 - 做了：`src/arm/core/retarget.py` 的 `Retargeter`。
   - 從根往下走，計算每個關節的世界 delta 旋轉，最後換算成相對靜止姿勢的局部旋轉。
