@@ -13,6 +13,7 @@
 ---
 
 ## 待人工處理
+- [ ] T-13：看 `assets_meta/region_map.png`，確認區域上色與名稱正確，然後把 `assets_meta/region_map.json` 的 `human_verified` 改成 true
 - [x] T-02：把 `封存.zip` 解壓到 `assets/`（2026-12-05 確認 `assets/body/`、`assets/garments/` 已在）
 - [ ] 設定 `.claude/settings.json` 權限，讓無人值守 loop 不會每輪停下等確認（見 README 步驟 4）
 - [ ] 安裝 Claude Code CLI（`claude` 目前不在 PATH，`loop.sh` 需要它）
@@ -28,6 +29,15 @@
 - A6 鞋子焊接頂點、左右共用材質
 - A7 底色貼圖改 JPEG/WebP
 - 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
+
+---
+
+## 2026-12-05  T-13 區域編號對照表  [~]
+- 做了什麼：`tryon/regions.py`：每個區域依「關節群組」累加蒙皮權重佔比，再用匈牙利演算法做一對一指派（區域 14、15 的主要關節都是 head，單純取最大值會重複）；檢查 `_l` 區域在 +X。`tools/make_region_map.py` 輸出 `assets_meta/region_map.json` 和 `assets_meta/region_map.png`（正面 + 背面上色圖，附圖例）。
+- 結果：0 torso_upper、1 torso_lower、2/3 upperarm_l/r、4/5 lowerarm_l/r、6/7 hand_l/r、8/9 thigh_l/r、10/11 calf_l/r、12/13 foot_l/r、14 neck、15 head。
+- 測試：`tests/test_regions.py`（16 個編號名稱都不重複、commit 的 json 等於重新推斷的結果、8 件衣服的 coverage 名稱都查得到、左右側正確、PNG 不是空白）。
+- 問題與處理：推論 → 帽 T `_SIM_WEIGHT` > 0.6 的頂點在 neck/head 區域，也就是帽子。
+- 下一輪注意事項：**[HUMAN] 請看 `assets_meta/region_map.png`**，確認每個顏色落在對應的身體部位；確認後把 json 裡的 `human_verified` 改成 true。
 
 ---
 

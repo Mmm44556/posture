@@ -1,0 +1,23 @@
+{
+  "regions": {
+    "0": "torso_upper",
+    "1": "torso_lower",
+    "2": "upperarm_l",
+    "3": "upperarm_r",
+    "4": "lowerarm_l",
+    "5": "lowerarm_r",
+    "6": "hand_l",
+    "7": "hand_r",
+    "8": "thigh_l",
+    "9": "thigh_r",
+    "10": "calf_l",
+    "11": "calf_r",
+    "12": "foot_l",
+    "13": "foot_r",
+    "14": "neck",
+    "15": "head"
+  },
+  "source": "assets/body/tryon_body_v1.glb _REGION",
+  "method": "unique assignment by skin-weight share per joint group (tools/make_region_map.py)",
+  "human_verified": false
+}

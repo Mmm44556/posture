@@ -45,7 +45,7 @@
 - 做什麼：`tryon/skinning.py` numpy 版 LBS（位置 + 法線）。
 - 驗收：靜止姿勢輸出 = 輸入（< 1e-6）；`rom_poses.json` 全部動作可執行；`arms_up_160` 時手腕 y 高於頭頂；身體在 `rest` 的穿模測試（4.10 方法）衣服穿模數字與 ASSETS.md「已知瑕疵」表一致（±0.5 個百分點），證明實作與檢測工具一致。
 
-### [ ] T-13 區域編號對照表
+### [~] T-13 區域編號對照表
 - deps：T-10
 - 做什麼：依人體 `_REGION` 每個編號的頂點所屬主要關節與位置，推斷名稱（對應 `garment.json` 的 coverage 名稱：torso_upper、torso_lower、upperarm_l…、neck、thigh_l、calf_l、foot_l…），輸出 `assets_meta/region_map.json`（不放進 `assets/`）。
 - 驗收：16 個編號都有名稱；每件衣服 coverage 中的名稱都能在對照表找到；產出一張 PNG 把各區域上色以便人工確認 `[HUMAN]`。
