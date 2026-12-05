@@ -17,6 +17,7 @@
 - [x] T-02：把 `封存.zip` 解壓到 `assets/`（2026-12-05 確認 `assets/body/`、`assets/garments/` 已在）
 - [ ] 設定 `.claude/settings.json` 權限，讓無人值守 loop 不會每輪停下等確認（見 README 步驟 4）
 - [ ] 安裝 Claude Code CLI（`claude` 目前不在 PATH，`loop.sh` 需要它）
+- [ ] T-50：看 `reports/golden_candidates/rest.png`、`elbows_flex_120.png`（由 `uv run pytest -m gpu tests/test_render.py` 產生）。沒問題就複製到 `tests/golden/`。另外請確認兩件事：`top_tee_white_01` 渲染出來是長袖；右腰有一道小裂縫（T-31 的渲染圖也看得到）。
 - [ ] T-36：用 `uv run python tools/record_fixture.py --name front_slow`（以及 `turn_side`、`fast_raise`）錄 3 段真人影片，各 20–30 秒，並在 `fixtures/real/README.md` 記錄拍攝條件。第一次執行時終端機會詢問相機權限。
 
 ## 待人工決定
@@ -41,6 +42,25 @@
 - 補上 `_REGION` 編號對照表；確認 garments 的授權與貼圖來源
 - A11 褲子（尤其黑色寬褲）的 `BS_thigh_girth` morph 不夠寬：+1 時大腿穿模 0.9–1.2%
 - A12 帽 T 的 `_SIM_WEIGHT` 最大 1.0（文件寫 0–0.6），請確認是否故意
+
+---
+
+## 2026-12-05  T-50 離屏渲染器  [~]
+- 做了：
+  - `src/arm/tryon/render.py`：
+    - `IntrinsicsCamera`：用 pygfx PerspectiveCamera 子類別重現相機內參，含偏心主點；投影誤差 < 1 px（實測 0.17 px）。
+    - `Renderer`：離屏 RenderCanvas、每個 mesh 一組可更新的位置／法線 buffer、`set_root(placement.matrix_gl)`。
+    - 身體當遮擋體：透明、強制寫深度、render_queue 1500，比衣服先畫。
+    - PBR 材質：baseColor 用 sRGB，ORM 和法線貼圖用 physical。
+    - 方向光 + 環境光（`set_lighting` 給 T-52 用）。
+    - 輸出 RGBA，背景 alpha = 0。
+  - `src/arm/tryon/dress.py`：`Dresser` 綁定一次，每個姿勢做 LBS 和碰撞推出（numpy 參考版）。
+- 測試：`tests/test_render.py`，4 項，標 gpu，3.6 秒。
+  - 偏心主點的投影誤差。
+  - rest 和 elbows_flex_120 的 golden 候選（衣服覆蓋率合理、T 恤亮、牛仔褲偏藍），存到 `reports/golden_candidates/`。
+  - 背面遮擋：root 轉 180° 並挖掉 T 恤背片。沒有身體時正面（紅）露出一大片；有身體遮擋體時，露出區域內部漏光 < 0.2%（實測 0）。
+- 狀態 [~]：golden 升級是 [HUMAN]，已加到待人工處理。
+- 下一輪注意事項：下一個任務是 T-51 合成器。
 
 ---
 
