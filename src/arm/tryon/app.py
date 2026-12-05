@@ -30,6 +30,7 @@ from arm.core.vision import VisionProcess, Watchdog
 from arm.tryon.assets import load_body, load_garment
 from arm.tryon.compositor import Compositor
 from arm.tryon.dress import Dresser
+from arm.tryon.dress_ti import TaichiDresser
 from arm.tryon.lighting import LightEstimator
 from arm.tryon.regions import DEFAULT_PATH, load_region_map
 from arm.tryon.render import Renderer
@@ -81,12 +82,13 @@ class TryOnPipeline:
 
     def __init__(self, cfg: Config, intrinsics: CameraIntrinsics, outfit=DEFAULT_OUTFIT,
                  mirror: bool | None = None, region_map: Path = DEFAULT_PATH,
-                 vision: bool = True):  # fmt: skip
+                 vision: bool = True, dress_backend: str = "taichi"):  # fmt: skip
         self.assets = Path(cfg.assets_dir)
         self.body = load_body(self.assets)
         self._garments: dict = {}
         self.outfit = tuple(outfit)
-        self.dresser = Dresser(self.body, self._load(self.outfit), load_region_map(region_map))
+        dresser_cls = {"taichi": TaichiDresser, "numpy": Dresser}[dress_backend]
+        self.dresser = dresser_cls(self.body, self._load(self.outfit), load_region_map(region_map))
         self.pose = self.segmenter = None
         if vision:  # single-process mode; otherwise process A does pose + segmentation
             self.pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,

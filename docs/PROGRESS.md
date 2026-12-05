@@ -45,6 +45,34 @@
 
 ---
 
+## 2026-12-05  T-81 Taichi 蒙皮與暖機（已拆成 T-81.a / b，原驗收條件不變）  [~]
+### T-81 Taichi 蒙皮與暖機 — [~]（T-81.a [x]，T-81.b [!]）
+- `tryon/dress_ti.py` `TaichiDresser`：可以直接取代 `Dresser`（繼承 binding 與快取）。
+  - 身體直接蒙皮進 collider 的 `bv`；衣服分成「衣物」（對全身推出）和「鞋」（只對腳部面推出）兩組，各用一個 kernel 蒙皮進 collider 的 `gv`，再用一次 launch 推出。
+  - 所有輸出打包進同一個 field，每幀只讀回一次。grid 用固定原點在裝置端重建；容量檢查每 30 幀才讀回一次，溢位時 kernel 內會擋住。
+  - collider 改用 cell 3 cm × 2 rings：跟 2 cm × 3 結果逐位元相同，推出快約 40%。
+  - `warmup`：建構和換裝時各跑 3 次 rest 姿勢（Metal 在編譯後的頭幾次 launch 才完成 pipeline）；`offline_cache` 原本就開著。
+- `collision_ti`：新增 `rebuild(origin, check)`，`set_body` 改成呼叫它；`_fill` 加溢位保護。原本的 parity 測試全部通過。
+- `TryOnPipeline` 預設改用 `TaichiDresser`（`dress_backend="numpy"` 仍可切回）。
+- 測試 `test_dress_ti.py`：4 個姿勢 × 有無碰撞，位置與 numpy 版差 < 1e-5 m、法向量差 < 1e-4；換裝（拿掉鞋那組）後仍一致；第一幀 < 3 倍平均（m4 標記）。
+- **實測（M4 Pro，metal f32）**
+  - 單獨量（GPU 上沒有渲染器）：`TaichiDresser.pose` p50 5.18 ms、p95 5.66 ms；第一幀 6.8 ms（約平均的 1.3 倍）；建構加暖機 0.76 s。
+  - 改寫過程：逐件 numpy 往返約 18 ms → 改寫成兩組 8.6 ms → 裝置端身體、打包讀回 5.1 ms。
+  - `make bench` 管線內：dress p50 11.3 ms、p95 18 ms（原本 473 ms），main 組 13.7 / 20.4 ms，延遲估計 689 → 225 ms（p50）。管線內比單獨量慢，是因為跟 pygfx 渲染共用 GPU。
+- **BLOCKED（T-81.b）：p95 ≤ 5 ms**
+  - 單獨量時 p95 5.66 ms，管線內 18 ms。剩下最大的是鞋的推出：2 ms，因為球鞋兩隻共 25,850 個高面數頂點，每個頂點都要做精確最近面搜尋。
+  - 試過的做法：
+    1. 合併 launch 並減少讀回（8.6 → 5.1 ms）；
+    2. 衣物 collider 的 cell 大小（3 cm 最好）；
+    3. 腳部 collider 的 cell 大小（2 或 3 cm 差不多，6 cm 更慢）；
+    4. 減少 Python 端的複製。
+  - 再往下的對策都會讓結果跟 numpy 參考版的差異超過 1e-5 m，跟同一條驗收（parity）衝突，需要人決定：
+    - (a) 鞋用低面數碰撞代理，位移再轉回高面數網格；
+    - (b) 鞋幾乎是剛體，只在姿勢變化大時才推出；
+    - (c) 依 GPU 共用的實況調整預算，或改成量「單獨執行」的數字。
+
+---
+
 ## 2026-12-05  T-80 Benchmark  [x]
 ### T-80 Benchmark — [x]（報告已產出，數字不符預算，瓶頸與對策如下，已拆出 T-83 / T-84）
 - `tryon/bench.py`、`tools/bench.py`（`make bench`）：

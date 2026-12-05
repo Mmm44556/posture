@@ -101,16 +101,16 @@ def summarize(logs: list[dict], skip: int = 10) -> dict:
 
 
 def micro_taichi(assets_dir: str | Path, outfit, frames: int = 60) -> dict:
-    """ms per frame of numpy LBS + Taichi collider (body grid + push of every garment), and
-    of one ClothSim frame per sim garment, over an arms-up sweep."""
+    """Isolated timings (no renderer on the GPU): ``TaichiDresser.pose`` for the outfit (LBS +
+    collision, the pipeline path since T-81) and one ClothSim frame per sim garment (not in
+    the pipeline yet), over an arms-up sweep."""
     from arm.core import quat
     from arm.core.rig import load_rom_poses
     from arm.tryon.assets import load_body, load_garment
-    from arm.tryon.binding import bind
     from arm.tryon.cloth import ClothSim
-    from arm.tryon.collision import d_min_from_d0
     from arm.tryon.collision_ti import TaichiCollider, ensure_taichi
-    from arm.tryon.skinning import lbs
+    from arm.tryon.dress_ti import TaichiDresser
+    from arm.tryon.regions import DEFAULT_PATH, load_region_map
 
     arch, fp = ensure_taichi()
     assets_dir = Path(assets_dir)
@@ -119,36 +119,34 @@ def micro_taichi(assets_dir: str | Path, outfit, frames: int = 60) -> dict:
     poses = load_rom_poses(assets_dir / "body/rom_poses.json", body.rig)
     seq = [quat.slerp(poses["rest"], poses["arms_up_160"], t) for t in
            np.abs(np.sin(np.linspace(0, np.pi, frames)))]  # fmt: skip
-    collider = TaichiCollider(B.faces, B.n_vertices, max_garment_verts=40000)
-    items = []
-    for gid in outfit:
-        g = load_garment(assets_dir / "garments" / gid, body.rig)
-        for m in g.meshes:
-            items.append((g, m, d_min_from_d0(bind(B.positions, B.faces, m.positions).d0)))
-    skin_collide, cloth = [], {}
-    sims = {id(m): ClothSim(m, g.meta["sim"], d, collider) for g, m, d in items
-            if g.meta.get("sim", {}).get("enabled") and (m.sim_weight > 0).any()}  # fmt: skip
+    garments = [load_garment(assets_dir / "garments" / g, body.rig) for g in outfit]
+    t0 = time.perf_counter()
+    dresser = TaichiDresser(body, garments, load_region_map(DEFAULT_PATH))
+    startup_s = time.perf_counter() - t0
+    cloth_collider = TaichiCollider(B.faces, B.n_vertices, max_garment_verts=40000)
+    sims = {it.key: ClothSim(it.garment.meshes[it.index], it.garment.meta["sim"], it.d_min,
+                             cloth_collider)
+            for it in dresser.items
+            if it.garment.meta.get("sim", {}).get("enabled")
+            and (it.garment.meshes[it.index].sim_weight > 0).any()}  # fmt: skip
+    dress, cloth = [], {}
     for q in seq:
-        t0 = time.perf_counter()
-        S = body.rig.skin_matrices(body.rig.fk(q))
-        bp = lbs(B.positions, B.joints, B.weights, S)[0]
-        collider.set_body(bp)
-        targets = []
-        for _, m, d in items:
-            targets.append(collider.push(lbs(m.positions, m.joints, m.weights, S)[0], d))
-        skin_collide.append((time.perf_counter() - t0) * 1000)
-        for (g, m, _), t in zip(items, targets, strict=True):
-            if id(m) in sims:
-                t1 = time.perf_counter()
-                sims[id(m)].step(t)
-                cloth.setdefault(f"{g.id}/{m.name}", []).append((time.perf_counter() - t1) * 1000)
-    skip = min(5, frames // 4)  # kernel compilation
-    out = {"taichi": f"{arch}/{fp}", "frames": frames,
-           "skin_collide_ms": stats(skin_collide[skip:]),
-           "skin_collide_first_frame_ms": round(skin_collide[0], 1),
-           "cloth_ms": {k: stats(v[skip:]) for k, v in cloth.items()}}  # fmt: skip
-    out["budgets"] = {"skin_collide": 5.0, "cloth_per_garment": 4.0}
-    return out
+        t1 = time.perf_counter()
+        posed = dresser.pose(q)
+        dress.append((time.perf_counter() - t1) * 1000)
+        if sims:
+            cloth_collider.set_body(posed["body"][0])
+        for key, sim in sims.items():
+            t2 = time.perf_counter()
+            sim.step(posed[key][0])
+            cloth.setdefault(key, []).append((time.perf_counter() - t2) * 1000)
+    skip = min(5, frames // 4)
+    return {"taichi": f"{arch}/{fp}", "frames": frames,
+            "dresser_startup_s": round(startup_s, 2),
+            "skin_collide_ms": stats(dress[1:]),
+            "skin_collide_first_frame_ms": round(dress[0], 2),
+            "cloth_ms": {k: stats(v[skip:]) for k, v in cloth.items()},
+            "budgets": {"skin_collide": 5.0, "cloth_per_garment": 4.0}}  # fmt: skip
 
 
 def markdown(report: dict) -> str:
@@ -162,12 +160,12 @@ def markdown(report: dict) -> str:
         lines.append(f"| {n} | {s.get('p50', '-')} | {s.get('p95', '-')} |")
     mt = report.get("micro")
     if mt:
-        lines += ["", f"Taichi ({mt['taichi']}), not yet in the pipeline:", "",
+        lines += ["", f"Taichi ({mt['taichi']}), isolated (no renderer on the GPU):", "",
                   "| path | p50 ms | p95 ms | budget |", "|---|---|---|---|",
-                  f"| skin + collide (outfit) | {mt['skin_collide_ms'].get('p50')} | "
+                  f"| TaichiDresser.pose (outfit) | {mt['skin_collide_ms'].get('p50')} | "
                   f"{mt['skin_collide_ms'].get('p95')} | 5 |"]  # fmt: skip
         for k, s in mt["cloth_ms"].items():
-            lines.append(f"| cloth {k} | {s.get('p50')} | {s.get('p95')} | 4 |")
+            lines.append(f"| cloth {k} (not in pipeline) | {s.get('p50')} | {s.get('p95')} | 4 |")
     return "\n".join(lines) + "\n"
 
 

@@ -199,22 +199,31 @@ class TaichiCollider:
             for i, j, k in ti.ndrange((lo[0], hi[0] + 1), (lo[1], hi[1] + 1), (lo[2], hi[2] + 1)):
                 h = _hash(ti.math.ivec3(i, j, k), mask)
                 slot = self.start[h] + ti.atomic_add(self.fill[h], 1)
-                self.entries[slot] = f
+                if slot < self.max_entries:  # overflow is reported by rebuild(check=True)
+                    self.entries[slot] = f
 
     def set_body(self, body_verts: np.ndarray) -> None:
         """Upload posed body vertices (Vb,3) and rebuild the grid. Call once per frame."""
         v = np.ascontiguousarray(body_verts, dtype=self.np_fp)
         self.bv.from_numpy(v)
-        self.origin = v.min(axis=0) - 1.0  # any fixed shift; keeps cell indices positive
+        self.rebuild(v.min(axis=0) - 1.0)  # any fixed shift; keeps cell indices positive
+
+    def rebuild(self, origin, check: bool = True) -> None:
+        """Rebuild the grid from the body vertices already in ``bv`` (e.g. skinned on the
+        device). Results do not depend on ``origin`` (exact search). ``check`` reads the entry
+        count back (a host sync) and raises on overflow; without it, overflowing entries are
+        dropped inside the kernel and the next checked rebuild reports it."""
+        self.origin = np.asarray(origin, np.float64)
         args = (*self.origin.tolist(), 1.0 / self.cell)
         self._normals_and_count(*args)
-        total = int(self.total[None])
-        if total > self.max_entries:
-            raise RuntimeError(f"grid needs {total} entries > max_entries={self.max_entries}")
         self._block_sums()
         self._scan_blocks()
         self._local_scan()
         self._fill(*args)
+        if check:
+            total = int(self.total[None])
+            if total > self.max_entries:
+                raise RuntimeError(f"grid needs {total} entries > max_entries={self.max_entries}")
 
     # ------------------------------------------------------------------ push
 
