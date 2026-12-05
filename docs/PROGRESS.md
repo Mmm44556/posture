@@ -46,6 +46,22 @@
 
 ---
 
+## 2026-12-05  T-82 長時間運轉  [~]
+- 做了什麼：
+  - `core/capture.py`：`ReconnectingSource` 包住相機。讀取失敗就關掉，每 0.5 s 重開；斷線期間 `read()` 回傳 None（不是串流結束），frame id 和時間戳跨重連保持遞增。`open_source(reconnect=True)` 只包 webcam。
+  - `core/vision.py`：視覺程序在相機斷線時持續送心跳並重試，watchdog 不會誤判成當掉。
+  - `tryon/window.py`：App 端某幀出例外時，顯示純相機畫面並記錄；連續 30 幀出錯就重建管線（`AppStats.errors / rebuilds`）。
+  - `core/monitor.py`：`ResourceMonitor` 每 10 s 取樣各程序記憶體，`growth()` 比較暖機後與最後一段時間的平均。macOS 用 physical footprint（`proc_pid_rusage`，ctypes，不加依賴），原始 RSS 另存成 `rss_<name>` 作參考。
+  - `tryon/soak.py` + `tools/soak.py`：無視窗的 MirrorApp（即時、多程序）重複播放 720p 影片，輸出 `reports/soak.json`。
+- 測試：`tests/test_longrun.py`（記憶體指標能看到 200 MB 配置與釋放、監控取樣、相機拔掉再插回會重連而且 id 與時間戳遞增、App 例外恢復與重建、短 soak）。
+- 量測數字（30 分鐘，M4 Pro）：52,984 幀（29.4 fps），0 錯誤、0 重建；記憶體成長 app 4.1%、vision 1.3%、合計 1.2%（門檻 5%）。400 s 之後曲線平坦（app 632–634 MB，vision 229–232 MB）。
+- 問題與處理：
+  - 第一次用 RSS 量到 app / vision 各 +11%。查證：Python 堆積固定 7 MB，`leaks` 回報 0 個洩漏，physical footprint 216 MB 但 RSS 約 700 MB，差在 `MALLOC_MEDIUM` 已釋放但仍算進 RSS 的可回收頁（487 MB resident，只有 81 MB dirty）。所以 macOS 改用 footprint（活動監視器顯示的就是這個），RSS 只留作參考。
+  - watchdog 在子程序一啟動就死掉時會狂重啟（2,516 次），已加 `min_interval_s`。
+- 下一輪注意事項：`[HUMAN][M4]` 實機 2 小時測試：`uv run python tools/soak.py --source webcam --minutes 120`，中途拔插相機一次。
+
+---
+
 ## 2026-12-05  T-83 合成效能（ROI）（已拆成 T-83.a / b）  [~]
 - 做了什麼：
   - `Compositor.composite` 只在衣服 alpha 的 bounding box 加 margin 的範圍內計算，其餘像素直接是相機畫面（逐位元相同）。原本的全畫面實作保留成 `composite_reference`，當作測試的對照。

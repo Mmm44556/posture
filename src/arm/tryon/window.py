@@ -10,6 +10,7 @@ H HUD, F fullscreen, Q / Esc quit.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -24,7 +25,7 @@ from arm.core.bodyshape import Calibrator
 from arm.core.capture import open_source
 from arm.core.shm import FrameRing
 from arm.core.vision import VisionProcess, Watchdog
-from arm.tryon.app import DEFAULT_OUTFIT, TryOnPipeline, camera_intrinsics
+from arm.tryon.app import DEFAULT_OUTFIT, FrameLog, TryOnPipeline, camera_intrinsics
 from arm.tryon.assets import load_garment_index
 from arm.tryon.gestures import DwellSelector, Tile, column_tiles
 from arm.tryon.guidance import standing_hint
@@ -45,7 +46,9 @@ KEYMAP: dict[str, tuple[int, ...]] = {
     "quit": (ord("q"), ord("Q"), 27),
 }
 _ACTION_OF = {code: a for a, codes in KEYMAP.items() for code in codes}
+log_exception = logging.getLogger("arm.window").exception
 RECONNECT_AFTER_S = 0.5
+MAX_CONSECUTIVE_ERRORS = 30  # then the app-side pipeline is rebuilt (T-82)
 
 
 def key_action(code: int) -> str | None:
@@ -112,6 +115,8 @@ class AppStats:
     actions: list[str] = field(default_factory=list)
     outfits: list[tuple[str, ...]] = field(default_factory=list)
     reconnects: int = 0
+    errors: int = 0  # frames whose app stage raised (shown as plain camera frames)
+    rebuilds: int = 0  # pipeline rebuilt after too many consecutive errors
 
 
 class MirrorApp:
@@ -130,6 +135,7 @@ class MirrorApp:
         self.stats = AppStats(outfits=[self.wardrobe.outfit])
         self._fps = 0.0
         self._t_last: float | None = None
+        self.vision: VisionProcess | None = None  # exposed for monitoring (T-82)
 
     # ------------------------------------------------------------------ per frame
     def _change_outfit(self, pipe: TryOnPipeline) -> None:
@@ -180,11 +186,16 @@ class MirrorApp:
         src.close()
         ring = FrameRing.create(height, width, slots=3, lossless=False)
         vision = VisionProcess(ring, cfg, self.source, realtime=is_file, loop=is_file)
+        self.vision = vision
         dog = Watchdog(vision)
         vision.start()
-        pipe = TryOnPipeline(cfg, camera_intrinsics(cfg, width, height), self.wardrobe.outfit,
-                             self.mirror, vision=False)  # fmt: skip
-        seq, last_out, last_pkt_t = 0, None, None
+        k = camera_intrinsics(cfg, width, height)
+
+        def build() -> TryOnPipeline:
+            return TryOnPipeline(cfg, k, self.wardrobe.outfit, self.mirror, vision=False)
+
+        pipe = build()
+        seq, last_out, last_pkt_t, consecutive = 0, None, None, 0
         t0 = time.monotonic()
         try:
             while True:
@@ -197,7 +208,20 @@ class MirrorApp:
                     self.stats.reconnects += 1
                 if pkt is not None:
                     seq, last_pkt_t = pkt.seq, time.monotonic()
-                    out, log = pipe.step_packet(pkt)
+                    try:
+                        out, log = pipe.step_packet(pkt)
+                        consecutive = 0
+                    except Exception:  # noqa: BLE001 - keep the mirror alive (T-82)
+                        log_exception("app stage failed on frame %d", pkt.frame_id)
+                        self.stats.errors += 1
+                        consecutive += 1
+                        out = cv2.flip(pkt.image, 1) if self.mirror else pkt.image.copy()
+                        log = FrameLog(pkt.frame_id, pkt.timestamp_ms)
+                        if consecutive >= MAX_CONSECUTIVE_ERRORS:
+                            pipe.close()
+                            pipe = build()
+                            self.stats.rebuilds += 1
+                            consecutive = 0
                     hit = self.selector.update(pkt.landmarks, pkt.timestamp_ms)
                     if hit is not None:
                         self.stats.triggers.append(hit)

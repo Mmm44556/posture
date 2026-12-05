@@ -20,7 +20,7 @@ from arm.core.shm import FrameRing
 def vision_main(ring: FrameRing, cfg: Config, source: str, start_frame: int = 0,
                 realtime: bool = False, loop: bool = False) -> None:  # fmt: skip
     """Worker entry point (runs in process A)."""
-    from arm.core.capture import open_source
+    from arm.core.capture import ReconnectingSource, open_source
     from arm.core.pose import MediaPipePose
     from arm.core.segment import Segmenter
 
@@ -28,7 +28,8 @@ def vision_main(ring: FrameRing, cfg: Config, source: str, start_frame: int = 0,
     ring.beat(pid)
     c = cfg.camera
     src = open_source(source, width=c.width, height=c.height, fps=c.fps, loop=loop,
-                      realtime=realtime)  # fmt: skip
+                      realtime=realtime, reconnect=True)  # fmt: skip
+    live = isinstance(src, ReconnectingSource)
     pose = MediaPipePose(cfg.models_dir, cfg.pose.model, cfg.pose.num_poses,
                          cfg.pose.lock_lost_frames)  # fmt: skip
     seg = Segmenter(cfg.models_dir)
@@ -37,10 +38,18 @@ def vision_main(ring: FrameRing, cfg: Config, source: str, start_frame: int = 0,
             if src.read() is None:
                 break
             ring.beat()
-        for i, (_, ts, rgb) in enumerate(src):
-            if ring.closed:
-                return
+        i = 0
+        while not ring.closed:
+            fr = src.read()
+            if fr is None:
+                if live:  # camera dropped out: keep the heartbeat, retry (T-82)
+                    ring.beat()
+                    time.sleep(0.01)
+                    continue
+                break  # end of a finite source
+            _, ts, rgb = fr
             fid = start_frame + i
+            i += 1
             t = time.perf_counter()
             lm = pose.process(rgb, ts, fid)
             t_pose = (time.perf_counter() - t) * 1000
@@ -49,7 +58,8 @@ def vision_main(ring: FrameRing, cfg: Config, source: str, start_frame: int = 0,
             t_seg = (time.perf_counter() - t) * 1000
             if ring.write(fid, ts, rgb, lm, occ, {"pose": t_pose, "segment": t_seg}) < 0:
                 return  # closed while waiting
-        ring.set_eos()
+        if not ring.closed:
+            ring.set_eos()
     finally:
         pose.close()
         seg.close()

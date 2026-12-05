@@ -244,6 +244,75 @@ class WebcamSource(FrameSource):
         self._cap.release()
 
 
+class ReconnectingSource(FrameSource):
+    """Wraps a live source that can drop out (camera unplugged, driver hiccup).
+
+    ``open_fn()`` opens the underlying source (may raise ``CameraUnavailableError``). When a
+    read fails the source is closed and re-opened every ``retry_s``; meanwhile ``read``
+    returns None with ``connected`` False (callers keep looping, they do not treat None as
+    end of stream). Frame ids and timestamps stay monotonic across reconnects.
+    """
+
+    def __init__(self, open_fn: Callable[[], FrameSource], retry_s: float = 0.5):
+        self._open_fn, self.retry_s = open_fn, float(retry_s)
+        self._src: FrameSource | None = open_fn()
+        self.width, self.height = self._src.width, self._src.height
+        self.fps = getattr(self._src, "fps", 30.0)
+        self.reconnects = 0
+        self.disconnects = 0
+        self._last_try = 0.0
+        self._next_id = 0
+        self._ts_offset = 0.0
+        self._last_ts = -1.0
+
+    @property
+    def connected(self) -> bool:
+        return self._src is not None
+
+    def read(self) -> Frame | None:
+        if self._src is None:
+            now = time.monotonic()
+            if now - self._last_try < self.retry_s:
+                return None
+            self._last_try = now
+            try:
+                self._src = self._open_fn()
+            except (CameraUnavailableError, OSError, RuntimeError):
+                return None
+            self.reconnects += 1
+            self._ts_offset = self._last_ts + 1.0  # new source restarts its clock
+        try:
+            fr = self._src.read()
+        except Exception:  # noqa: BLE001 - any backend failure counts as a dropout
+            fr = None
+        if fr is None:
+            self._drop()
+            return None
+        _, ts, rgb = fr
+        ts = self._ts_offset + ts
+        self._last_ts = ts
+        fid = self._next_id
+        self._next_id += 1
+        return fid, ts, rgb
+
+    def _drop(self) -> None:
+        try:
+            self._src.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self._src = None
+        self.disconnects += 1
+        self._last_try = time.monotonic()
+
+    def __iter__(self):
+        raise TypeError("ReconnectingSource never ends; loop on read() and check connected")
+
+    def close(self) -> None:
+        if self._src is not None:
+            self._src.close()
+            self._src = None
+
+
 def open_source(
     spec: str | Path,
     *,
@@ -252,11 +321,14 @@ def open_source(
     fps: int = 30,
     loop: bool = False,
     realtime: bool = False,
+    reconnect: bool = False,
 ) -> FrameSource:
     """``webcam`` / ``webcam:N`` / video file / image directory -> FrameSource."""
     s = str(spec)
     if s == "webcam" or s.startswith("webcam:"):
         idx = int(s.split(":", 1)[1]) if ":" in s else 0
+        if reconnect:
+            return ReconnectingSource(lambda: WebcamSource(idx, width, height, fps))
         return WebcamSource(idx, width, height, fps)
     p = Path(s)
     if p.is_dir():
