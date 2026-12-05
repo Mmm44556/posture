@@ -7,7 +7,7 @@ same files. `tests/test_synthetic_fixtures.py` checks this.
 | File | Content |
 |---|---|
 | `rom_poses.json` | all 9 `rom_poses`, clean, `label` = pose name |
-| `random_200.json` | 200 random poses (capped random rotations, hinge elbows/knees), random yaw ±25° and placement, clean |
+| `random_200.json` | 200 random poses, random yaw ±25° and placement, clean. Rotations are capped and random; elbows and knees are hinges. The spine bends smoothly: one rotation of up to 30°, split into three equal world-frame parts. 33 landmarks cannot tell how a bend is split, so the fixtures use the same model as the retarget (D-14). |
 | `random_200_noisy.json` | same poses, world noise σ = 5 mm, image noise σ = 0.002 |
 | `seq_00..09.json` | 10 continuous sequences, 5 key poses 1 s apart, eased slerp, 30 fps, 121 frames, noisy. `seq_07..09` hide some points in frames 40–69 (visibility 0, noise 3 cm) |
 

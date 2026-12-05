@@ -26,8 +26,10 @@ KNEE_AXIS = {
     "calf_r": np.array([-0.994, -0.105, -0.008]),
 }
 # Max rotation angle (deg) about a random axis, per joint, for random poses.
+SPINE = ("spine_01", "spine_02", "spine_03")
+SPINE_CAP_DEG = 30  # whole-spine rotation, split equally (in world terms) over SPINE
 RANDOM_CAP_DEG = {
-    "spine_01": 12, "spine_02": 12, "spine_03": 12, "neck_01": 15, "head": 25,
+    "neck_01": 15, "head": 25,
     "clavicle_l": 8, "clavicle_r": 8, "upperarm_l": 100, "upperarm_r": 100,
     "hand_l": 35, "hand_r": 35, "thigh_l": 45, "thigh_r": 45, "foot_l": 20, "foot_r": 20,
 }  # fmt: skip
@@ -122,9 +124,25 @@ def observe(
     return world, image, vis
 
 
+def spine_rotations(rig: Rig, total: np.ndarray) -> dict[str, np.ndarray]:
+    """Local rotations of SPINE that split the world rotation ``total`` ([w,x,y,z]) into three
+    equal world-frame parts (the model the retarget assumes, like rom_poses twist_*_30):
+    q_j = W_rest[j]^-1 * total^(1/3) * W_rest[j]."""
+    axis, ang = quat.to_axis_angle(total)
+    third = quat.from_axis_angle(axis, ang / 3)
+    wr = quat.from_matrix(rig.fk()[:, :3, :3])
+    return {
+        n: quat.mul(quat.conjugate(wr[rig.idx(n)]), quat.mul(third, wr[rig.idx(n)])) for n in SPINE
+    }
+
+
 def random_rotations(rig: Rig, rng: np.random.Generator) -> np.ndarray:
-    """(J,4) a random plausible pose: capped random-axis rotations, hinge elbows and knees."""
+    """(J,4) a random plausible pose: capped random-axis rotations, a smoothly bent spine
+    (one rotation split over three segments), hinge elbows and knees."""
     q = np.tile(quat.IDENTITY, (rig.n, 1))
+    total = quat.from_axis_angle(rng.normal(size=3), np.radians(rng.uniform(0, SPINE_CAP_DEG)))
+    for name, qs in spine_rotations(rig, total).items():
+        q[rig.idx(name)] = qs
     for name, cap in RANDOM_CAP_DEG.items():
         axis = rng.normal(size=3)
         q[rig.idx(name)] = quat.from_axis_angle(axis, np.radians(rng.uniform(0, cap)))

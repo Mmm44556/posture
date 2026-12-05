@@ -158,7 +158,7 @@
 
 ## M4 Retarget 與體型
 
-### [ ] T-40 Retarget 核心
+### [x] T-40 Retarget 核心
 - deps：T-11, T-35
 - 做什麼：SPEC 4.5（swing、twist、關節限制）。
 - 驗收：合成 fixtures 往返（無雜訊）：每根有估計的骨頭方向誤差平均 < 3°、最大 < 8°；加 1 cm 雜訊時平均 < 6°；`rom_poses` 全部動作往返後重新蒙皮，關節位置誤差平均 < 2 cm；不產生 NaN。
