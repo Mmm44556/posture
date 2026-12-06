@@ -92,6 +92,9 @@ arm-tracker [--config config.toml] [--set key=value ...] stream
 - `test_check_licenses.py`：runtime 依賴的授權。
 - 標記：`slow`（`make test-fast` 跳過）、`m4`（數字只在 M4 有意義）。
 
+### 2.6 效能量測（`tools/bench.py`，`make bench`）
+`run_stream(on_frame=...)` 每幀回報各階段耗時（`stream.STAGES`）：`read`、`pose`、`segment`、`vision`（姿態與分割重疊的牆鐘時間，`pose`、`segment` 都在它裡面）、`mask`（遮罩羽化與 label）、`widths`、`bodyfit`、`filter`、`retarget`、`placement`、`packet`、`light`、`ring`、`send`、`total`。bench 用不控速的影片跑，前 30 幀不算，輸出每個階段的 p50/p95/max。用自己的 ring 檔和 UDP port，不會干擾正在跑的 app。
+
 ## 3. 共用 Unity 套件（`packages/com.armirror.tracking`）
 
 asmdef `ArmMirror.Tracking`（namespace `ArmMirror`），依賴 glTFast、Input System、URP、uGUI。

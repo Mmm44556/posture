@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -29,6 +30,15 @@ from arm.core.placement import Placer
 from arm.core.retarget import Retargeter
 from arm.core.rig import Rig
 from arm.core.segment import occluder_alpha
+
+# Per-frame stage timings (ms) reported to ``run_stream(on_frame=...)`` (T-101). ``vision`` is
+# the wall time of pose + segmentation, which overlap (``pose`` and ``segment`` are each part of
+# it); ``filter`` .. ``packet`` are the PoseSolver's parts; ``total`` is the whole frame.
+STAGES = ("read", "pose", "segment", "vision", "mask", "widths", "bodyfit", "filter", "retarget",
+          "placement", "packet", "light", "ring", "send", "total")  # fmt: skip
+
+
+FrameCallback = Callable[[dict[str, float]], None]
 
 
 def camera_intrinsics(cfg: Config, width: int, height: int) -> CameraIntrinsics:
@@ -50,6 +60,7 @@ class PoseSolver:
         self.fit = BodyFitEstimator(rig, cfg.pose.model) if cfg.bridge.body_fit else None
         self._fit_used: np.ndarray | None = None  # lengths the placement rig was built with
         self.last_placement = None
+        self.timings: dict[str, float] = {}  # ms of the last call: bodyfit, filter, ... (T-101)
         k = intrinsics
         self.cam = np.array([k.width, k.height, k.fx, k.fy, k.cx, k.cy], np.float64)
 
@@ -70,19 +81,27 @@ class PoseSolver:
             self.fit.add_widths(lm, person, float(self.last_placement.t[2]), fx)
 
     def __call__(self, frame_id: int, timestamp_ms: float, lm: Landmarks | None) -> PosePacket:
+        tm = self.timings
+        tm.clear()
+        t = time.perf_counter()
         if self.fit is not None:
             self.fit.add_lengths(lm, timestamp_ms)
             self._refit()
+        t = _lap(tm, "bodyfit", t)
         if lm is None:
             self.last_placement = None
             self.smoother.reset()
             pkt = make_packet(frame_id, timestamp_ms, self.names, None, None, self.cam)
             pkt.hint = standing_hint(None, mirror=False) or ""
+            _lap(tm, "packet", t)
             return pkt
         raw = lm
         lm = self.smoother(lm)
+        t = _lap(tm, "filter", t)
         q = self.retarget.solve(lm)
+        t = _lap(tm, "retarget", t)
         placement = self.placer.place(q, lm)
+        t = _lap(tm, "placement", t)
         self.last_placement = placement
         root = None if placement is None else placement.matrix_gl
         pkt = make_packet(frame_id, timestamp_ms, self.names, q, root, self.cam)
@@ -94,7 +113,15 @@ class PoseSolver:
         pkt.lm2d = np.column_stack([raw.image[:, :2], raw.visibility]).ravel()  # overlay (D-25)
         if self.fit is not None:  # body fit (D-26)
             pkt.fit, pkt.girth = self.fit.arrays()
+        _lap(tm, "packet", t)
         return pkt
+
+
+def _lap(timings: dict[str, float], name: str, t0: float) -> float:
+    """Add the ms since ``t0`` to ``timings[name]``; returns now (the next lap's start)."""
+    t = time.perf_counter()
+    timings[name] = timings.get(name, 0.0) + (t - t0) * 1000.0
+    return t
 
 
 @dataclass
@@ -106,6 +133,8 @@ class StreamStats:
     frames_written: int = 0
     masks_written: int = 0
     seconds: float = 0.0
+    width: int = 0  # source frame size, set on the first frame
+    height: int = 0
 
     def to_dict(self) -> dict:
         fps = self.frames / self.seconds if self.seconds > 0 else 0.0
@@ -117,8 +146,11 @@ class StreamStats:
 
 def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool = True,
                max_frames: int | None = None, sender: PoseSender | None = None,
-               quiet: bool = False) -> StreamStats:  # fmt: skip
-    """Stream a webcam / video / image directory to Unity until the source ends (or Ctrl-C)."""
+               quiet: bool = False,
+               on_frame: FrameCallback | None = None) -> StreamStats:  # fmt: skip
+    """Stream a webcam / video / image directory to Unity until the source ends (or Ctrl-C).
+    ``on_frame`` receives each frame's stage timings in ms (keys of ``STAGES``; stages that did
+    not run are absent), e.g. for ``tools/bench.py``."""
     from arm.core.lighting import LightEstimator
     from arm.core.pose import MediaPipePose
     from arm.core.rig_gltf import load_body_rig
@@ -140,11 +172,15 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
     t0 = last_print = time.monotonic()
     try:
         while max_frames is None or stats.frames < max_frames:
+            tm: dict[str, float] = {}
+            t_frame = t = time.perf_counter()
             frame = src.read()
             if frame is None:
                 break
             fid, ts, rgb = frame
+            t = _lap(tm, "read", t)
             if solver is None:
+                stats.height, stats.width = rgb.shape[:2]
                 solver = PoseSolver(cfg, rig, camera_intrinsics(cfg, rgb.shape[1], rgb.shape[0]))
                 if cfg.bridge.frames:
                     lab = None
@@ -153,28 +189,43 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                         lab = (lw, lh)
                     ring = FrameMmapWriter(cfg.bridge.ring_path, rgb.shape[1], rgb.shape[0],
                                            cfg.bridge.ring_slots, lab)  # fmt: skip
+                t = time.perf_counter()  # setup is not a stage
             alpha = labels = None
             if seg is not None:
                 probs: dict = {}
-                lm, occ, _ = vision_step(pose, seg, rgb, ts, fid, probs, (BACKGROUND, CLOTHES))
+                lm, occ, vt = vision_step(pose, seg, rgb, ts, fid, probs, (BACKGROUND, CLOTHES))
+                tm.update(vt)
+                t = time.perf_counter()
                 alpha = occluder_alpha(occ, cfg.bridge.mask_feather_px)
                 if ring is not None and ring.labels is not None:  # person, clothes (D-26)
                     labels = np.stack([1.0 - probs[BACKGROUND], probs[CLOTHES]], -1)
                     labels = np.clip(labels * 255.0 + 0.5, 0, 255).astype(np.uint8)
+                t = _lap(tm, "mask", t)
             else:
                 lm = pose.process(rgb, ts, fid)
+                t = _lap(tm, "pose", t)
+                tm["vision"] = tm["pose"]
             if seg is not None and lm is not None:  # widths at the previous frame's depth
                 person = 1.0 - probs[BACKGROUND]
                 solver.add_widths(lm, person, solver.cam[2] * person.shape[1] / rgb.shape[1])
+                t = _lap(tm, "widths", t)
             pkt = solver(fid, ts, lm)
+            tm.update(solver.timings)
+            t = time.perf_counter()
             if light is not None:  # whole frame, like the Python app (T-52)
                 st = light.update(rgb)
                 pkt.light = np.array([*st.color, st.intensity], np.float64)
+                t = _lap(tm, "light", t)
             if ring is not None:  # frame first, then its pose (same seq)
                 ring.write(fid, ts, rgb, alpha, labels)
                 stats.frames_written += 1
                 stats.masks_written += int(alpha is not None)
+                t = _lap(tm, "ring", t)
             sender.send(pkt)
+            _lap(tm, "send", t)
+            tm["total"] = (time.perf_counter() - t_frame) * 1000.0
+            if on_frame is not None:
+                on_frame(tm)
             stats.frames += 1
             stats.person_frames += int(pkt.person)
             now = time.monotonic()

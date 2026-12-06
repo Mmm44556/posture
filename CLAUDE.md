@@ -42,6 +42,8 @@ docs/                            文件
 ## 環境與指令
 - Python 3.11，用 `uv` 管理，所有 Python 指令在 `tracker/` 裡執行。
 - 根目錄 `make check` = tracker 的 `ruff check` + `ruff format --check` + 授權檢查 + `pytest -q`。每一輪結束前必須通過。`make test-fast` 跳過 `slow`。
+- `make bench`：tracker 各階段每幀耗時，輸出 `tracker/reports/bench.json` 與 `.md`（數字只在 M4 上有意義；跑的時候關掉 Unity 等吃 CPU 的程式）。
+- `tracker/.venv` 是指到 `~/.local/share/venvs/arm-tracker` 的連結：venv 放在 Desktop 底下時，`.pth` 會被標成隱藏而讓 `import arm` 失敗。
 - 串流：`cd tracker && uv run arm-tracker stream --source webcam`（或影片檔、圖片資料夾），然後在 Unity 開 app 按 Play。一次只開一個 app（共用 port 與 ring）。
 - 模型檔：`cd tracker && uv run python tools/fetch_models.py`（存到 `tracker/models/`，不進 git）。
 - 協定 fixture：`cd tracker && uv run python tools/export_protocol_fixtures.py`（寫進共用套件的 `Tests/Editor/Fixtures/`；Python 測試會檢查是否過期）。
