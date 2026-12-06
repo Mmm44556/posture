@@ -35,28 +35,6 @@
   - 輸出和改之前一樣：遮罩差異在 1/255 以內，ring 的像素相同。
   - `[M4]` `make bench`（關掉 Unity）的 total p95 ≤ 33 ms，數字寫進 PROGRESS。
 
-### [ ] T-102 每個 app 的設定檔
-- deps：T-100
-- 做什麼：tracker 能用 `--config` 讀 app 專用的設定（例如 `apps/dressing/tracker.toml`：要不要遮罩、label、體型貼合），讓不同 app 不用記一串 `--no-*` 參數。只加讀取路徑與範例檔，不改預設值。
-- 驗收：`test_config.py` 測試讀 app 設定檔並覆寫；README 寫怎麼用。
-
-## 從重構前延續的 [HUMAN] 項目
-
-### [~] T-103 [HUMAN] 真相機確認體型貼合與露邊處理（D-26）
-- 做什麼：先讓鏡頭看空場景幾秒（累積背景 plate），再走進去；站好約 5 秒讓長度、寬度收斂；看肩、腰、上臂的真衣服是否被蓋住或補掉；K 鍵、W 鍵前後比較。
-- 驗收：`[HUMAN]` 在 PROGRESS 記錄結果與截圖位置。
-
-### [~] T-104 [HUMAN] 真人錄影 fixtures
-- 做什麼：`cd tracker && uv run python tools/record_fixture.py --name front_slow`（以及 `turn_side`、`fast_raise`），各 20–30 秒，在 `tracker/fixtures/real/README.md` 記錄拍攝條件。
-- 驗收：`[HUMAN]` 影片在 `tracker/fixtures/real/`（> 20 MB 用 Git LFS 或放外部）。
-
 ---
 
-## 候選（未排入，需要使用者決定）
-來自 2026-12-06 和 ZERO10 比較的差距分析。使用者決定要做哪一項時，改寫成上面格式的任務。
-- dressing：接觸陰影與調色，讓衣服和相機畫面融合。
-- dressing：拍照與分享（本機產生圖片 + QR code；不得上傳雲端，除非另有決定）。
-- dressing：活動流程（待機吸引畫面、閒置重置、一位結束換下一位）。
-- dressing：f03、f05 等長裙、寬鬆衣服的布料模擬。
-- dressing：袖子在舉手時的變形（寬袖子 + 肩部 LBS 的問題，不是追蹤誤差）。
-- tracker：臉部資料（MediaPipe Face Landmarker blendshape）作為可選欄位，給 face_tracking 用。
+目前沒有排定的任務。2026-12-06 使用者決定：「做跟運行專案必要的需求就好，其他部分不用做」。原本的 T-102（每個 app 的設定檔）、T-103、T-104（真相機與錄影的 [HUMAN] 項目）和「候選」清單都取消；之後要做新功能時，由使用者在這裡加任務。

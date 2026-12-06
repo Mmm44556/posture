@@ -11,14 +11,33 @@
 | `apps/avatar_tracking/` | 虛擬人物（尚未開始） |
 | `docs/` | 規格、協定、決策、計畫、進度 |
 
+## 需要
+- macOS（Apple Silicon），Python 由 [uv](https://docs.astral.sh/uv/) 管理（3.11 會自動安裝）
+- [Git LFS](https://git-lfs.com/)：`apps/dressing` 的角色模型與貼圖放在 LFS
+- Unity Hub + Unity 6000.6.12f1
+
+## 取得
+```sh
+git lfs install            # 每台機器一次
+git clone <repo-url> posture
+cd posture
+git lfs pull               # clone 之前沒裝 LFS 的話，補抓角色素材
+```
+
 ## 執行
 ```sh
 cd tracker
 uv sync
-uv run python tools/fetch_models.py               # 第一次：下載 MediaPipe 模型
-uv run arm-tracker stream --source webcam         # 或影片檔、圖片資料夾
+uv run python tools/fetch_models.py               # 第一次：下載 MediaPipe 模型到 tracker/models/
+uv run arm-tracker stream --source webcam         # 或影片檔、圖片資料夾；第一次會詢問相機權限
 ```
-然後用 Unity Hub 打開 `apps/dressing`（Unity 6000.6.12f1），開 `Assets/Scenes/ArmMirror` 按 Play。一次只開一個 app。
+然後用 Unity Hub 加入並打開 `apps/dressing`（Unity 6000.6.12f1）。第一次打開要匯入一陣子，而且會開空白場景：到 Project 視窗開 `Assets/Scenes/ArmMirror`，按 Play。一次只開一個 app。
+
+如果 repo 放在 macOS 會同步的資料夾（例如 iCloud 的 Desktop），`.venv` 裡的 `.pth` 可能被標成隱藏，造成 `No module named 'arm'`。把 venv 放到別處再連結回來：
+```sh
+cd tracker && rm -rf .venv && mkdir -p ~/.local/share/venvs/arm-tracker \
+  && ln -s ~/.local/share/venvs/arm-tracker .venv && uv sync
+```
 
 ## 開發
 - `make check`：tracker 的 lint、授權檢查、測試。

@@ -10,7 +10,7 @@ import pytest
 from tests.conftest import ROOT
 
 needs_model = pytest.mark.skipif(
-    not (ROOT / "models/pose_landmarker_lite.task").is_file(), reason="models/ not downloaded"
+    not (ROOT / "models/pose_landmarker_full.task").is_file(), reason="models/ not downloaded"
 )
 
 
@@ -24,7 +24,7 @@ def test_record_from_video(tmp_path):
     w.release()
     r = subprocess.run(
         [sys.executable, str(ROOT / "tools/record_fixture.py"), "--name", "t", "--source",
-         str(clip), "--seconds", "0", "--out", str(tmp_path / "out"), "--model", "lite",
+         str(clip), "--seconds", "0", "--out", str(tmp_path / "out"), "--model", "full",
          "--models-dir", str(ROOT / "models"), "--fps", "10"],
         capture_output=True, text=True,
     )  # fmt: skip

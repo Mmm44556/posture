@@ -15,18 +15,22 @@
 ## 待人工處理
 - [x] T-100：用 Unity Hub 打開 `apps/dressing`，沒有編譯錯誤，EditMode 34/34。
 - [x] T-100：接 tracker 按 Play 確認正常（2026-12-06，使用者）。
-- [ ] T-103：真相機確認體型貼合與露邊處理。
-- [ ] T-104：錄 3 段真人影片。
 - [ ] 要跑無人值守 loop 的話：在 `.claude/settings.json` 允許 `uv`、`make`、`git` 等指令，並確認 `claude` CLI 在 PATH。
 
 ## 待人工決定
-- `docs/PLAN.md` 的「候選」要做哪幾項。
 
 ## 素材待修清單
 - m01 等 MakeHuman 角色的前臂比 CC0 長，體型貼合時前臂比例常被夾到下限（D-26）；可以檢查 Mixamo Hand 骨的位置。
 - 衣服沒有布料權重（`_SIM_WEIGHT` 類的頂點屬性），目前從開口推（D-22）。
 
 ---
+
+## 2026-12-06  收尾：可以從乾淨的 clone 執行  [x]
+- 做了什麼：在 scratchpad 從頭 clone、`uv sync`、`fetch_models.py`、`make check`、`arm-tracker stream`（圖片資料夾）。
+  - 修正：兩個測試用的是 lite 模型，但 `fetch_models.py` 預設只下載 full，照 README 做會失敗。改成用 full。
+  - README 加上需求（uv、Git LFS、Unity 版本）、clone 與 `git lfs pull`、第一次開 Unity 要手動開場景、`.venv` 隱藏的處理。
+  - PLAN 依使用者決定只留必要項目：T-102、T-103、T-104 與候選清單取消。
+- 量測數字：乾淨 clone 下載模型後 196 個測試全過；串流 4 幀，全部送出並寫進 ring。
 
 ## 2026-12-06  T-105 tracker 每幀在 33 ms 內  [x]
 - 做了什麼（輸出都和改之前一樣，只換實作）：

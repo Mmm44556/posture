@@ -82,7 +82,7 @@ def test_two_people_picks_main_subject():
 @needs_model
 def test_video_mode_sequence_and_non_increasing_timestamps():
     rgb = _rgb("rest")
-    with MediaPipePose(MODELS, "lite", num_poses=1) as mp:
+    with MediaPipePose(MODELS, "full", num_poses=1) as mp:
         out = [mp.process(rgb, t) for t in (0.0, 33.3, 66.7, 66.7, 50.0)]  # last two: bumped
     assert all(o is not None for o in out)
     assert out[-1].timestamp_ms == 50.0  # original timestamp is reported
