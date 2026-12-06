@@ -34,9 +34,10 @@ from arm.core.segment import occluder_alpha
 
 # Per-frame stage timings (ms) reported to ``run_stream(on_frame=...)`` (T-101). ``vision`` is
 # the wall time of pose + segmentation, which overlap (``pose`` and ``segment`` are each part of
-# it); ``filter`` .. ``packet`` are the PoseSolver's parts; ``total`` is the whole frame.
+# it); ``filter`` .. ``packet`` are the PoseSolver's parts; ``face`` the face model (``--face``,
+# D-28); ``send`` both packets; ``total`` is the whole frame.
 STAGES = ("read", "pose", "segment", "vision", "mask", "widths", "bodyfit", "filter", "retarget",
-          "placement", "packet", "light", "ring", "send", "total")  # fmt: skip
+          "placement", "packet", "light", "face", "ring", "send", "total")  # fmt: skip
 
 
 FrameCallback = Callable[[dict[str, float]], None]
@@ -140,6 +141,7 @@ class StreamStats:
     dropped: int = 0
     frames_written: int = 0
     masks_written: int = 0
+    face_frames: int = 0  # frames with a face (``--face``)
     seconds: float = 0.0
     width: int = 0  # source frame size, set on the first frame
     height: int = 0
@@ -148,7 +150,7 @@ class StreamStats:
         fps = self.frames / self.seconds if self.seconds > 0 else 0.0
         return {"frames": self.frames, "person_frames": self.person_frames, "sent": self.sent,
                 "dropped": self.dropped, "frames_written": self.frames_written,
-                "masks_written": self.masks_written,
+                "masks_written": self.masks_written, "face_frames": self.face_frames,
                 "fps": round(fps, 1)}  # fmt: skip
 
 
@@ -159,6 +161,7 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
     """Stream a webcam / video / image directory to Unity until the source ends (or Ctrl-C).
     ``on_frame`` receives each frame's stage timings in ms (keys of ``STAGES``; stages that did
     not run are absent), e.g. for ``tools/bench.py``."""
+    from arm.core.face import MediaPipeFace, make_face_packet
     from arm.core.lighting import LightEstimator
     from arm.core.pose import MediaPipePose
     from arm.core.rig_gltf import load_body_rig
@@ -174,6 +177,8 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                          cfg.pose.lock_lost_frames)  # fmt: skip
     seg = Segmenter(cfg.models_dir) if cfg.bridge.frames and cfg.bridge.mask else None
     light = LightEstimator() if cfg.bridge.light else None
+    face = MediaPipeFace(cfg.models_dir) if cfg.bridge.face else None
+    face_tx = PoseSender(cfg.bridge.host, cfg.bridge.face_port) if face is not None else None
     solver: PoseSolver | None = None
     ring: FrameMmapWriter | None = None
     stats = StreamStats()
@@ -223,12 +228,19 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                 st = light.update(rgb)
                 pkt.light = np.array([*st.color, st.intensity], np.float64)
                 t = _lap(tm, "light", t)
+            face_pkt = None
+            if face is not None:  # face_tracking (D-28)
+                face_pkt = make_face_packet(fid, ts, face.process(rgb, ts))
+                stats.face_frames += int(face_pkt.face)
+                t = _lap(tm, "face", t)
             if ring is not None:  # frame first, then its pose (same seq)
                 ring.write(fid, ts, rgb, alpha, labels)
                 stats.frames_written += 1
                 stats.masks_written += int(alpha is not None)
                 t = _lap(tm, "ring", t)
             sender.send(pkt)
+            if face_pkt is not None:
+                face_tx.send(face_pkt)
             _lap(tm, "send", t)
             tm["total"] = (time.perf_counter() - t_frame) * 1000.0
             if on_frame is not None:
@@ -246,6 +258,9 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
         stats.seconds = time.monotonic() - t0
         stats.sent, stats.dropped = sender.sent, sender.dropped
         pose.close()
+        if face is not None:
+            face.close()
+            face_tx.close()
         if seg is not None:
             seg.close()
         src.close()

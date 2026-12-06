@@ -255,6 +255,13 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **Git**：Unity 專案的歷史不搬進來（原 repo 留在 `/Users/mark/Unity/Postrue tracking`，驗證完可刪），posture 原本的歷史保留。`apps/dressing/.gitignore` 排除 Library、Temp、UserSettings；`apps/dressing/.gitattributes` 讓 `Assets/Characters/**` 的 fbx、png 走 Git LFS。
 - **新增 app 的方法**：見 `docs/SPEC.md` §5。
 
+## D-28 face_tracking 的基礎架構：臉部 landmark 另走一個 UDP port（2026-12-06，使用者：「face_tracking 先幫我擴充好基礎的架構，unity 運行就先有基礎的 2d landmark 功能」）
+- **模型**：MediaPipe FaceLandmarker（`face_landmarker.task` float16/1：BlazeFace 短距離偵測 + Face Mesh V2 478 點 + Blendshape V2）。基礎版只用 2D 點，blendshape 不輸出。
+- **只在 `--face` 時載入**：T-105 之後每幀只剩約 0.5 ms 餘裕，臉部模型的時間不能讓其他 app 一起付（沒有臉的畫面量到 1.7 ms；有臉時的耗時要用真相機量，bench 的 `face` 階段會記錄）。face_tracking 建議加 `--no-mask`，省下分割的時間。
+- **另一個封包、另一個 port（50556）**：478 × 2 個座標放進姿勢封包會超過 8192 bytes；分開後姿勢封包格式完全不變，dressing 不受影響。`kind: "face"` 讓收錯 port 的封包被拒收。同一幀用 `seq` 對應。
+- **Unity**：`FacePacket`、`FaceReceiver` 放共用套件（avatar_tracking 之後也可能要臉）；畫面顯示與點的繪製放 `apps/face_tracking`。app 專案從 dressing 複製 ProjectSettings 和 URP 設定，套件只留需要的（沒有 Burst、AI 套件、glTFast 由共用套件帶入）。
+- **測試**：CC0 人體沒有五官、repo 裡沒有可用的真人臉部影像，所以實際偵測是 `[HUMAN]`（相機前看點是否貼在臉上）。自動測試涵蓋封包、串流接線（假的臉部模型）、模型載入、Unity 解析與座標對應。
+
 ## 依賴授權表
 新增任何依賴前先確認授權可商用，記在這裡。Python runtime 的完整明細由 `cd tracker && uv run python tools/check_licenses.py --markdown` 產生。
 
@@ -282,6 +289,7 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 |---|---|---|
 | MediaPipe pose_landmarker lite/full/heavy（float16/1） | Apache-2.0 | 官方 model card「BlazePose GHUM 3D」（2021-04）。授權欄位查自 huggingface.co/litert-community/MediaPipe-PoseLandmarker-*（與 Google 檔案相同的鏡像）；Google 原始 PDF 原文未逐字核對。model card 的 out-of-scope：監控、身分辨識、攸關生命的決策；單人、4 m 內。sha256 寫在 `tools/fetch_models.py` |
 | MediaPipe selfie_multiclass_256x256（float32/1） | Apache-2.0 | 官方 model card「Multiclass Segmentation」（2023-05），查證方式同上。類別：0 背景、1 頭髮、2 身體皮膚、3 臉部皮膚、4 衣服、5 其他（T-32 仍要從 metadata 驗證） |
+| MediaPipe face_landmarker（float16/1，D-28） | Apache-2.0 | 標示查自 huggingface.co/litert-community/MediaPipe-FaceLandmarker（模型卡寫明與 Google GCS 檔案相同；授權引述其中附的 Google 模型卡 PDF：BlazeFace Short Range、Face Mesh V2、Blendshape V2）。Google 原始 PDF 原文未逐字核對，與 pose 模型同等級的查證。sha256 寫在 `tools/fetch_models.py` |
 | TRYON_BODY_v1 | CC0 | Blender Studio Human Base Meshes v1.4.1 |
 | MakeHuman system assets（`avatar.fbx` 的人體、衣服、鞋、眼睛、貼圖） | CC0 | 官方說明 system assets 為 CC0：https://static.makehumancommunity.org/about/license.html 、https://static.makehumancommunity.org/assets/assetpacks/index.html 。下載的 zip 裡沒有 LICENSE 檔，素材檔頭也沒寫授權。社群的部分眼睛材質包是 CC-BY，**未使用**。測試用素材，之後會換掉 |
 | MPFB（MakeHuman Blender 外掛） | GPLv3 | 只是生成工具，在 `armirror-avatar/` 裡由 Blender 執行。GPL 不涵蓋它產生的輸出，也不進 runtime 或任何發佈物 |

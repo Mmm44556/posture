@@ -56,6 +56,8 @@ class BridgeConfig:
     light: bool = True  # ambient light estimate in the pose packet (D-23)
     body_fit: bool = True  # estimate lengths / widths for the Unity character (D-26)
     labels: bool = True  # person / clothes label plane in the frame ring (D-26 leak fill)
+    face: bool = False  # face landmarks, a second packet on face_port (face_tracking, D-28)
+    face_port: int = 50556
 
 
 @dataclass

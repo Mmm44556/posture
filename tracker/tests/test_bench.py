@@ -74,7 +74,7 @@ def test_bench_on_rendered_fixtures(tmp_path):
     r = json.loads(out.read_text())
     assert r["frames"] == 3 and r["warmup"] == 1 and r["size"] == [1080, 1440]
     assert r["person_frames"] == 4
-    assert set(r["stages"]) == set(STAGES)  # person in every frame: all stages ran
+    assert set(r["stages"]) == set(STAGES) - {"face"}  # person in every frame; no --face
     total = r["stages"]["total"]
     for name, s in r["stages"].items():
         assert s["n"] == 3 and 0 <= s["p50"] <= s["p95"] <= s["max"]

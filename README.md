@@ -7,7 +7,7 @@
 | `tracker/` | Python 追蹤服務（`arm-tracker`） |
 | `packages/com.armirror.tracking/` | 所有 app 共用的 Unity 套件 |
 | `apps/dressing/` | AR 試穿鏡 |
-| `apps/face_tracking/` | 臉部追蹤（尚未開始） |
+| `apps/face_tracking/` | 臉部追蹤（基礎版：相機畫面 + 478 點 2D landmark） |
 | `apps/avatar_tracking/` | 虛擬人物（尚未開始） |
 | `docs/` | 規格、協定、決策、計畫、進度 |
 

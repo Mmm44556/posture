@@ -23,6 +23,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-mask", action="store_true", help="frames without the occluder mask")
     s.add_argument("--no-light", action="store_true", help="no ambient light estimate")
     s.add_argument("--no-body-fit", action="store_true", help="no body fit (lengths / widths)")
+    s.add_argument("--face", action="store_true",
+                   help="also stream face landmarks (478 points) on bridge.face_port")  # fmt: skip
     return p
 
 
@@ -41,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
             cfg.bridge.body_fit = False
         if args.no_light:
             cfg.bridge.light = False
+        if args.face:
+            cfg.bridge.face = True
         stats = run_stream(cfg, source, loop=args.loop, realtime=not args.fast,
                            max_frames=args.max_frames)  # fmt: skip
         print(json.dumps(stats.to_dict()))

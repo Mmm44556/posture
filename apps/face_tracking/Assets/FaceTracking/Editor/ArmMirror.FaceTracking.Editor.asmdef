@@ -1,0 +1,19 @@
+{
+    "name": "ArmMirror.FaceTracking.Editor",
+    "rootNamespace": "ArmMirror.FaceTracking.EditorTools",
+    "references": [
+        "ArmMirror.FaceTracking",
+        "ArmMirror.Tracking"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

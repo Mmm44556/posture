@@ -4,6 +4,7 @@
 
 1. **姿勢封包**：一個 UDP datagram（JSON），送到 `bridge.host:bridge.port`（預設 `127.0.0.1:50555`）。
 2. **畫面 ring**：一個檔案型 mmap（預設 `/tmp/armirror.ring`，權限 0600），存相機畫面、遮擋遮罩和 label。
+3. **臉部封包**（只有 `--face` 時，D-28）：另一個 UDP datagram，送到 `bridge.face_port`（預設 `127.0.0.1:50556`），見 §5。
 
 同一幀的兩者用 `seq` 對應。tracker **先寫畫面、再送封包**，所以 app 收到封包時，對應的畫面已經在 ring 裡。tracker 不等 app：送不出去就丟，ring 只保留最新幾格。
 
@@ -95,5 +96,21 @@ Little-endian。檔案標頭 256 bytes：
 `packages/com.armirror.tracking/Tests/Editor/Fixtures/` 是正本，由 `tracker/tools/export_protocol_fixtures.py` 產生：
 - `pose_roundtrip.json`：追蹤骨架的隨機姿勢、Python FK 算出的關節位置、對應的封包。Unity 測試套用封包後比較關節位置。
 - `ring_fixture.bytes`：一個小的 ring 檔（含遮罩與 label）。Unity 測試讀出來比對像素。
+- `face_packet.json`：兩個臉部封包的原始文字（有臉、沒臉）與預期的點。Unity 測試用 `JsonUtility` 解析後比對。
 
 Python 測試（`tests/test_bridge.py`）會重新產生並比對，fixture 過期就失敗，提醒執行 `make fixtures`。
+
+## 5. 臉部封包（可選，D-28）
+
+tracker 用 `--face`（`bridge.face = true`）時，每幀在姿勢封包之後多送一個臉部封包到 `bridge.face_port`。它和姿勢封包分開：478 個點放進姿勢封包會超過 datagram 上限，而且不需要臉的 app 不必付出臉部模型的時間。
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `v` | int | 1 |
+| `kind` | string | `"face"`（和姿勢封包區分） |
+| `seq` | int | 同一幀的 frame id（= 姿勢封包、ring 的 `seq`） |
+| `t` | float | 時間戳（秒） |
+| `face` | bool | 有沒有偵測到臉。`false` 時 `lm` 是空的 |
+| `lm` | float[478×2] | MediaPipe Face Mesh 順序的 `[x, y]`，未鏡像正規化座標（x 向右、y 向下，0..1，臉靠近邊緣時可能略超出），4 位小數 |
+
+最長的情況（每個值都是 `-0.xxxx`）約 7.7 kB，仍在 8192 bytes 內。參考實作：Python `arm.core.face`；Unity `FacePacket`、`FaceReceiver`。

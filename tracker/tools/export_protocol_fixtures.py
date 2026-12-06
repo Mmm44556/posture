@@ -6,6 +6,8 @@
 - ``ring_fixture.bytes`` (M4): a small frame ring written by ``FrameMmapWriter`` (``ring_pixel``
   gives every pixel; odd frames also carry the D-26 label plane, ``ring_label``), read back by
   the C# ``FrameRingReader``.
+- ``face_packet.json`` (D-28): two face packets (a face, then none) as the tracker sends them on
+  the face port, parsed by the C# ``FacePacket``.
 
 Output: ``packages/com.armirror.tracking/Tests/Editor/Fixtures`` (the only copy; Python tests
 compare against it). ``cloth_fixture.json`` / ``gesture_fixture.json`` came from the retired
@@ -92,8 +94,15 @@ def build_ring(path: Path) -> bytes:
     return path.read_bytes()
 
 
-CLOTH_N, CLOTH_SIZE, CLOTH_FRAMES, CLOTH_JUMP_FRAME = 8, 0.21, 24, 16
-CLOTH_SIM = {"stiffness": 0.8, "damping": 0.1}
+def build_face() -> dict:
+    """Two encoded face packets (``packets``, exact datagram text) and the points Unity must get."""
+    from arm.core.face import N_FACE, make_face_packet
+
+    pts = np.random.default_rng(28).uniform(-0.05, 1.05, (N_FACE, 3))
+    with_face = make_face_packet(41, 1366.6, pts)
+    without = make_face_packet(42, 1400.0, None)
+    return {"packets": [with_face.encode().decode(), without.encode().decode()],
+            "expected_lm": np.round(pts[:, :2], 4).ravel().tolist()}  # fmt: skip
 
 
 def main() -> int:
@@ -105,6 +114,8 @@ def main() -> int:
         Path(d).mkdir(parents=True, exist_ok=True)
         (Path(d) / "pose_roundtrip.json").write_text(data + "\n", encoding="utf-8")
         build_ring(Path(d) / "ring_fixture.bytes")
+        face = json.dumps(build_face(), separators=(",", ":"))
+        (Path(d) / "face_packet.json").write_text(face + "\n", encoding="utf-8")
         print(d)
     return 0
 

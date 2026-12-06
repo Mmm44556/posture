@@ -60,6 +60,7 @@ arm-tracker [--config config.toml] [--set key=value ...] stream
 | `guidance.py` | 站位提示代碼（D-24） |
 | `bridge.py` | 封包、UDP 送出、Unity 座標換算參考實作 |
 | `frame_mmap.py` | 畫面 ring 的寫入與讀取 |
+| `face.py` | MediaPipe FaceLandmarker（478 點，`--face` 才載入）、臉部封包（D-28） |
 | `quat.py` | `[w,x,y,z]` 四元數工具 |
 | `synthetic.py` | 合成 landmark：FK 擺姿勢 → 33 點，可加雜訊；測試與 fixture 用 |
 
@@ -111,9 +112,10 @@ asmdef `ArmMirror.Tracking`（namespace `ArmMirror`），依賴 glTFast、Input 
 | `CameraLight` | 依封包 `light` 調平行光與環境光（D-23） |
 | `MirrorDisplay` | 場景未鏡像地畫進 RenderTexture，全螢幕 RawImage 用 `uvRect=(1,0,-1,1)` 翻轉（唯一一次鏡像） |
 | `DwellSelector` | 停留觸發（手停在目標上 1 秒才算），給手勢選單用 |
+| `FacePacket`、`FaceReceiver` | 臉部封包的型別與接收（port 50556，只留最新的，D-28） |
 | shader | `CameraBackground`（寫深度，否則天空盒會蓋過）、`CameraForeground`、`DepthOnly`（只寫深度的遮擋體）、`PlateUpdate`、`LeakFill` |
 
-測試 `ArmMirror.Tracking.Tests`：`PoseRoundTripTests`（讀 `pose_roundtrip.json`，關節位置與 Python FK 一致）、`FrameRingTests`（讀 `ring_fixture.bytes`）、`CameraLightTests`、`LeakFillTests`。
+測試 `ArmMirror.Tracking.Tests`：`PoseRoundTripTests`（讀 `pose_roundtrip.json`，關節位置與 Python FK 一致）、`FrameRingTests`（讀 `ring_fixture.bytes`）、`FacePacketTests`（讀 `face_packet.json`）、`CameraLightTests`、`LeakFillTests`。
 
 ## 4. apps/dressing（AR 試穿鏡）
 
@@ -133,6 +135,19 @@ asmdef `ArmMirror.Dressing`，場景 `Assets/Scenes/ArmMirror.unity`。
 素材：`Assets/Characters/`（`docs/ASSETS.md` §3）。
 
 測試 `ArmMirror.Dressing.Tests`：`DressingTests`、`BodyFitTests`、`AvatarRetargetTests`、`ClothSolverTests`（凍結的 `cloth_fixture.json`）、`GarmentClothTests`。
+
+## 4b. apps/face_tracking（臉部追蹤，基礎版）
+
+asmdef `ArmMirror.FaceTracking`，場景 `Assets/Scenes/FaceTracking.unity`（由 `ArmMirror/Build Face Tracking Scene` 選單或 batch mode 的 `FaceSceneBuilder.Build` 產生）。
+
+| 元件 | 做什麼 |
+|---|---|
+| `FaceTrackingView` | 自己建 UI：從 ring 讀相機畫面顯示成全螢幕（鏡像、維持比例），疊上 `FaceReceiver` 收到的 478 點，左上角狀態列（相機、fps、臉部封包、按鍵） |
+| `FaceLandmarkGraphic` | uGUI Graphic，把正規化座標畫成小方塊（`MapPoint`：未鏡像、y 向下 → 畫面位置） |
+
+執行：`cd tracker && uv run arm-tracker stream --source webcam --face --no-mask`（`--no-mask` 可省下分割的時間給臉部模型；不加也能顯示，畫面一律不透明）。按鍵：M 鏡像、H 狀態列。
+
+測試 `ArmMirror.FaceTracking.Tests`：`FaceLandmarkGraphicTests`（座標對應與鏡像）。
 
 ## 5. 加一個新 app
 1. 用 Unity Hub 在 `apps/<name>` 建 Unity 6000.6.12f1 的 URP 專案。把 `apps/dressing/.gitignore` 複製過去（有 LFS 素材的話也複製 `.gitattributes`）。

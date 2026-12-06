@@ -24,7 +24,7 @@ tracker/                         Python 追蹤服務（uv 專案，套件 arm-tr
   models/ reports/               下載的模型、產出報告（不進 git）
 packages/com.armirror.tracking/  Unity 共用套件：接收、相機背景、鏡像、光線、AvatarDriver、shader、協定 fixture
 apps/dressing/                   Unity app：AR 試穿鏡
-apps/face_tracking/              Unity app（尚未開始）
+apps/face_tracking/              Unity app：臉部追蹤（基礎版，2D landmark）
 apps/avatar_tracking/            Unity app（尚未開始）
 docs/                            文件
 ```

@@ -35,6 +35,7 @@ namespace ArmMirror
         MemoryMappedViewAccessor _view;
         byte* _base;
         long _slotBytes, _fileBytes;
+        uint _writerPid;
 
         FrameRingReader(string path) { Path = path; }
 
@@ -72,6 +73,7 @@ namespace ArmMirror
             FrameBytes = (long)*(ulong*)(_base + 40);
             LabelWidth = (int)U32(64);
             LabelHeight = (int)U32(68);
+            _writerPid = U32(60);
             return Slots > 0 && FrameBytes == (long)Width * Height * Channels
                    && SlotHeaderBytes + FrameBytes + LabelBytes <= _slotBytes
                    && HeaderBytes + Slots * _slotBytes <= _fileBytes;
@@ -79,13 +81,19 @@ namespace ArmMirror
 
         uint U32(int off) => *(uint*)(_base + off);
 
-        /// <summary>True when the writer recreated the file with another layout: reopen.</summary>
+        /// <summary>True when the writer recreated the file (another layout or another writer
+        /// process): reopen. The writer resizes the file before it writes the new header, so a
+        /// reader opened in between sees the old header at the new size; the header checks below
+        /// (stride, label size, writer pid) catch that on the next call.</summary>
         public bool IsStale()
         {
             try
             {
                 var len = new FileInfo(Path).Length;
-                return len != _fileBytes || U32(16) != Width || U32(20) != Height || U32(12) != Slots;
+                if (len != _fileBytes) return true;  // check first: the mapping may be shorter now
+                return U32(16) != Width || U32(20) != Height || U32(12) != Slots
+                       || *(ulong*)(_base + 32) != (ulong)_slotBytes
+                       || U32(64) != LabelWidth || U32(68) != LabelHeight || U32(60) != _writerPid;
             }
             catch (IOException) { return true; }
         }

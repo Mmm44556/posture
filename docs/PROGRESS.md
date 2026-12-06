@@ -25,6 +25,20 @@
 
 ---
 
+## 2026-12-06  face_tracking 基礎架構（D-28）  [x]
+- 做了什麼：
+  - tracker：`core/face.py`（MediaPipe FaceLandmarker、臉部封包），`--face` 時每幀送到 port 50556；`fetch_models.py` 加 `face_landmarker.task`（sha256 核對）；bench 多一個 `face` 階段。
+  - 共用套件：`FacePacket`、`FaceReceiver`、`FacePacketTests`、協定 fixture `face_packet.json`。
+  - `apps/face_tracking`：Unity 專案（設定從 dressing 複製、套件精簡），`FaceTrackingView` + `FaceLandmarkGraphic`，場景由 `FaceSceneBuilder` 產生。
+- 量測數字：`make check` 204 個測試通過；Unity EditMode：face_tracking 16/16（共用套件 14 + app 2），dressing 37/37。
+- 問題與處理：
+  - 第一次 batch mode 跑測試加了 `-nographics`，`LeakFillTests` 需要 GPU 所以失敗；拿掉後通過。
+  - Unity 自己改了 dressing 的 `ProjectSettings.asset`（拿掉 `SENTIS_ANALYTICS_ENABLED`），還原，不 commit。
+- 下一輪注意事項：
+  - `[HUMAN]` 真相機確認（使用者 2026-12-06 確認正常，含不加 `--no-mask`）：`arm-tracker stream --source webcam --face --no-mask` + face_tracking Play，點要貼在臉上、鏡像方向正確、轉頭和離開畫面時點會跟著或消失。
+  - 修正（真相機回報）：不加 `--no-mask` 時畫面偏移、跳動，背景變暗。原因：(1) tracker 重啟換了 ring 格式（有／無 label 平面）時，`FrameRingReader` 在「檔案已改大小、新標頭還沒寫」的瞬間重開，讀到舊的 slot 間距；`IsStale` 現在也比對 slot 間距、label 尺寸、writer pid。(2) ring 的 alpha 是遮擋遮罩，RawImage 把它當透明度；改用 `ArmMirror/UIOpaque` shader 不透明顯示。(3) 開專案停在 Untitled 時自動開 FaceTracking 場景。
+  - 有臉時臉部模型的耗時還沒量過（沒有可用的臉部影片）。
+
 ## 2026-12-06  收尾：可以從乾淨的 clone 執行  [x]
 - 做了什麼：在 scratchpad 從頭 clone、`uv sync`、`fetch_models.py`、`make check`、`arm-tracker stream`（圖片資料夾）。
   - 修正：兩個測試用的是 lite 模型，但 `fetch_models.py` 預設只下載 full，照 README 做會失敗。改成用 full。

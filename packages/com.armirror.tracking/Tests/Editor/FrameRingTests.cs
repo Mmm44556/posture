@@ -116,6 +116,27 @@ namespace ArmMirror.Tests
         }
 
         [Test]
+        public void WriterRestartOnSameSizeFileIsStale()
+        {
+            // tracker restarted with another layout: the reader may have opened the resized file
+            // before the new header was written, so the length alone does not reveal it
+            string tmp = Path.Combine(Path.GetTempPath(), "armirror_ring_restart.bytes");
+            File.WriteAllBytes(tmp, File.ReadAllBytes(Full));
+            try
+            {
+                using var ring = FrameRingReader.TryOpen(tmp);
+                Assert.IsFalse(ring.IsStale());
+                using (var fs = new FileStream(tmp, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+                {
+                    fs.Position = 60;  // writer_pid
+                    fs.Write(System.BitConverter.GetBytes(123456u), 0, 4);
+                }
+                Assert.IsTrue(ring.IsStale());
+            }
+            finally { File.Delete(tmp); }
+        }
+
+        [Test]
         public void MissingOrForeignFileIsNotARing()
         {
             Assert.IsNull(FrameRingReader.TryOpen("/nonexistent/armirror.ring"));

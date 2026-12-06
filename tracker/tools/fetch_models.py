@@ -51,6 +51,12 @@ MODELS: dict[str, ModelSpec] = {
         16371837,
         "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
     ),
+    "face": ModelSpec(  # face_tracking app (D-28): detector + 478-point mesh + blendshapes
+        "face_landmarker.task",
+        f"{BASE}/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+        3758596,
+        "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    ),
 }
 
 
@@ -93,7 +99,7 @@ def fetch(spec: ModelSpec, dest: Path) -> tuple[Path, bool]:
 
 def select(pose: str) -> list[str]:
     poses = ["pose_lite", "pose_full", "pose_heavy"] if pose == "all" else [f"pose_{pose}"]
-    return [*poses, "selfie_multiclass"]
+    return [*poses, "selfie_multiclass", "face"]
 
 
 def main(argv: list[str] | None = None) -> int:

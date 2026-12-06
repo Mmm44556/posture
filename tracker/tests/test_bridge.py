@@ -191,6 +191,19 @@ def test_unity_ring_fixture_up_to_date(tmp_path):
     assert (PROTOCOL_FIXTURES / "ring_fixture.bytes").read_bytes() == fresh
 
 
+def test_face_fixture_up_to_date():
+    """the protocol fixture face_packet.json (read by the C# FacePacket test) is current."""
+    import importlib.util
+
+    from tests.conftest import PROTOCOL_FIXTURES, ROOT
+
+    spec = importlib.util.spec_from_file_location("epf", ROOT / "tools/export_protocol_fixtures.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    stored = json.loads((PROTOCOL_FIXTURES / "face_packet.json").read_text())
+    assert stored == json.loads(json.dumps(mod.build_face()))
+
+
 def test_light_field_roundtrip_and_optional():
     """D-23: ``light`` [r,g,b,intensity] travels in the packet; packets without it decode."""
     p = make_packet(3, 100.0, ["a"], np.array([[1.0, 0, 0, 0]]), np.eye(4), np.zeros(6))
