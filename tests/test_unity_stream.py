@@ -10,7 +10,7 @@ import pytest
 from arm.config import Config
 from arm.core import quat
 from arm.core.bridge import MAX_DATAGRAM, PosePacket, PoseSender
-from arm.core.frame_mmap import FLAG_MASK, FrameMmapReader
+from arm.core.frame_mmap import FLAG_LABELS, FLAG_MASK, FrameMmapReader
 from arm.core.landmarks import LandmarkModel, Landmarks
 from arm.core.placement import Placer
 from arm.core.retarget import Retargeter
@@ -65,6 +65,26 @@ def test_solver_no_person_resets():
     np.testing.assert_allclose(again.rot, Retargeter(rig()).solve(lm), atol=1e-9)
 
 
+def test_solver_body_fit_refits_the_placement_rig():
+    """D-26: after enough frames the packet carries the lengths, and the placement model is
+    rebuilt from them; with body_fit off neither happens."""
+    k = SyntheticCamera.from_dict(fixture()["camera"]).intrinsics
+    frames = [Landmarks.from_dict(f) for f in fixture()["frames"]]
+    solver = PoseSolver(Config(), rig(), k)
+    first_model = solver.placer.model
+    for i, lm in enumerate(frames[:40]):
+        pkt = solver(i, i * 33.3, lm)
+    assert pkt.fit.shape == (7,) and np.all(pkt.fit > 0)
+    assert solver.placer.model is not first_model
+    cfg = Config()
+    cfg.bridge.body_fit = False
+    off = PoseSolver(cfg, rig(), k)
+    model = off.placer.model
+    for i, lm in enumerate(frames[:40]):
+        pkt = off(i, i * 33.3, lm)
+    assert pkt.fit.shape == (0,) and off.placer.model is model
+
+
 def test_cli_parses_stream():
     a = build_parser().parse_args(["--set", "bridge.port=6000", "stream", "--source", "x.mp4",
                                    "--loop", "--max-frames", "9", "--no-frames",
@@ -111,7 +131,11 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
     # the ring holds the last frames, tagged with the same seq as their pose packets
     seq, _, px, flags = FrameMmapReader(ring_path).read()
     assert seq == pkts[-1].seq == 2
-    assert stats.masks_written == 3 and flags == FLAG_MASK  # occluder mask in alpha (M5)
+    assert stats.masks_written == 3 and flags == FLAG_MASK | FLAG_LABELS  # mask in alpha (M5)
+    lab = FrameMmapReader(ring_path).read(labels=True)[4]  # person, clothes (D-26)
+    assert lab.shape[2] == 2 and min(lab.shape[:2]) == 256
+    assert lab[..., 0].max() > 200 and lab[..., 0].mean() < 0.5 * 255  # a person, not all
+    assert lab[..., 1].max() > 200  # wearing clothes
     assert px[..., 3].max() > 128 and px[..., 3].mean() < 0.1 * 255  # face/hands, small area
     want = cv2.cvtColor(cv2.imread(str(tmp_path / "02_raise_l.png")), cv2.COLOR_BGR2RGB)
     np.testing.assert_array_equal(px[..., :3], want)  # unmirrored, row 0 = top
@@ -124,6 +148,7 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
         assert 0.4 <= p.light[3] <= 1.8
         assert p.facing and len(p.hands) == 4  # both hands visible, facing the mirror (D-24)
         assert p.lm2d.shape == (99,) and 0 <= p.lm2d[0::3].min() and p.lm2d[0::3].max() <= 1  # D-25
+        assert p.fit.shape == (0,)  # D-26: too few frames for an estimate yet
         P = r.joint_positions(p.rot, root=_root(p))  # renderer camera space, Y up
         assert -6 < P[r.idx("pelvis"), 2] < -1  # in front of the camera
         up = {s: P[r.idx(f"hand_{s}"), 1] > P[r.idx(f"upperarm_{s}"), 1] for s in "lr"}

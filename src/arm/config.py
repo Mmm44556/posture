@@ -76,6 +76,8 @@ class BridgeConfig:
     mask: bool = True  # occluder mask (hair, face, hands) in the frame alpha (M5)
     mask_feather_px: float = 4.0
     light: bool = True  # ambient light estimate in the pose packet (D-23)
+    body_fit: bool = True  # estimate lengths / widths for the Unity character (D-26)
+    labels: bool = True  # person / clothes label plane in the frame ring (D-26 leak fill)
 
 
 @dataclass

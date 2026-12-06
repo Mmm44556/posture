@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from arm.config import Config
+from arm.core.bodyfit import BodyFitEstimator, fit_rig, fitted_model
 from arm.core.bridge import PosePacket, PoseSender, make_packet
 from arm.core.capture import CameraIntrinsics, open_source
 from arm.core.filters import LandmarkSmoother
@@ -45,11 +46,35 @@ class PoseSolver:
         self.smoother = LandmarkSmoother(cfg)
         self.retarget = Retargeter(rig)
         self.placer = Placer(LandmarkModel(rig), intrinsics)
+        self.rig = rig
+        self.fit = BodyFitEstimator(rig, cfg.pose.model) if cfg.bridge.body_fit else None
+        self._fit_used: np.ndarray | None = None  # lengths the placement rig was built with
+        self.last_placement = None
         k = intrinsics
         self.cam = np.array([k.width, k.height, k.fx, k.fy, k.cx, k.cy], np.float64)
 
+    def _refit(self) -> None:
+        """Rebuild the placement rig when the estimated lengths moved by more than 5 mm."""
+        ln = self.fit.lengths()
+        if ln is None:
+            return
+        v = np.array(list(ln.values()))
+        if self._fit_used is None or np.max(np.abs(v - self._fit_used)) > 0.005:
+            self._fit_used = v
+            self.placer.model = fitted_model(fit_rig(self.rig, ln), self.rig)
+
+    def add_widths(self, lm: Landmarks | None, person: np.ndarray, fx: float) -> None:
+        """Silhouette widths of this frame (``person``: (h,w) probability; ``fx`` in its
+        pixels) at the depth of the last placement."""
+        if self.fit is not None and lm is not None and self.last_placement is not None:
+            self.fit.add_widths(lm, person, float(self.last_placement.t[2]), fx)
+
     def __call__(self, frame_id: int, timestamp_ms: float, lm: Landmarks | None) -> PosePacket:
+        if self.fit is not None:
+            self.fit.add_lengths(lm, timestamp_ms)
+            self._refit()
         if lm is None:
+            self.last_placement = None
             self.smoother.reset()
             pkt = make_packet(frame_id, timestamp_ms, self.names, None, None, self.cam)
             pkt.hint = standing_hint(None, mirror=False) or ""
@@ -58,6 +83,7 @@ class PoseSolver:
         lm = self.smoother(lm)
         q = self.retarget.solve(lm)
         placement = self.placer.place(q, lm)
+        self.last_placement = placement
         root = None if placement is None else placement.matrix_gl
         pkt = make_packet(frame_id, timestamp_ms, self.names, q, root, self.cam)
         # gesture menu / guidance inputs from the raw landmarks, as the Python app (D-24)
@@ -66,6 +92,8 @@ class PoseSolver:
         pkt.facing = facing_camera(raw)
         pkt.hint = standing_hint(raw, mirror=False) or ""
         pkt.lm2d = np.column_stack([raw.image[:, :2], raw.visibility]).ravel()  # overlay (D-25)
+        if self.fit is not None:  # body fit (D-26)
+            pkt.fit, pkt.girth = self.fit.arrays()
         return pkt
 
 
@@ -93,7 +121,7 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
     """Stream a webcam / video / image directory to Unity until the source ends (or Ctrl-C)."""
     from arm.core.lighting import LightEstimator
     from arm.core.pose import MediaPipePose
-    from arm.core.segment import Segmenter
+    from arm.core.segment import BACKGROUND, CLOTHES, Segmenter
     from arm.core.vision import vision_step
     from arm.tryon.assets import load_body
 
@@ -119,20 +147,31 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
             if solver is None:
                 solver = PoseSolver(cfg, rig, camera_intrinsics(cfg, rgb.shape[1], rgb.shape[0]))
                 if cfg.bridge.frames:
+                    lab = None
+                    if seg is not None and cfg.bridge.labels:
+                        lh, lw = seg.work_shape(*rgb.shape[:2])
+                        lab = (lw, lh)
                     ring = FrameMmapWriter(cfg.bridge.ring_path, rgb.shape[1], rgb.shape[0],
-                                           cfg.bridge.ring_slots)  # fmt: skip
-            alpha = None
+                                           cfg.bridge.ring_slots, lab)  # fmt: skip
+            alpha = labels = None
             if seg is not None:
-                lm, occ, _ = vision_step(pose, seg, rgb, ts, fid)
+                probs: dict = {}
+                lm, occ, _ = vision_step(pose, seg, rgb, ts, fid, probs, (BACKGROUND, CLOTHES))
                 alpha = occluder_alpha(occ, cfg.bridge.mask_feather_px)
+                if ring is not None and ring.labels is not None:  # person, clothes (D-26)
+                    labels = np.stack([1.0 - probs[BACKGROUND], probs[CLOTHES]], -1)
+                    labels = np.clip(labels * 255.0 + 0.5, 0, 255).astype(np.uint8)
             else:
                 lm = pose.process(rgb, ts, fid)
+            if seg is not None and lm is not None:  # widths at the previous frame's depth
+                person = 1.0 - probs[BACKGROUND]
+                solver.add_widths(lm, person, solver.cam[2] * person.shape[1] / rgb.shape[1])
             pkt = solver(fid, ts, lm)
             if light is not None:  # whole frame, like the Python app (T-52)
                 st = light.update(rgb)
                 pkt.light = np.array([*st.color, st.intensity], np.float64)
             if ring is not None:  # frame first, then its pose (same seq)
-                ring.write(fid, ts, rgb, alpha)
+                ring.write(fid, ts, rgb, alpha, labels)
                 stats.frames_written += 1
                 stats.masks_written += int(alpha is not None)
             sender.send(pkt)

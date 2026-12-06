@@ -151,6 +151,10 @@ class Segmenter:
         res = self._seg.segment_for_video(img, ts)
         return [m.numpy_view().reshape(rgb.shape[:2]) for m in res.confidence_masks]
 
+    def work_shape(self, h: int, w: int) -> tuple[int, int]:
+        """(h, w) of the work resolution for an (h, w) frame."""
+        return self._work_shape(h, w)
+
     def _work_shape(self, h: int, w: int) -> tuple[int, int]:
         if self.work_size is None or min(h, w) <= self.work_size:
             return h, w
@@ -205,16 +209,17 @@ class Segmenter:
         p = self._run(rgb, timestamp_ms, OCCLUDER_CLASSES)
         return self.assemble(p, rgb.shape[:2], image_lm, visibility)
 
-    def submit(self, rgb: np.ndarray, timestamp_ms: float) -> Future:
+    def submit(self, rgb: np.ndarray, timestamp_ms: float, extra: tuple[int, ...] = ()) -> Future:
         """Start inference + smoothing in a worker thread (MediaPipe releases the GIL), so it
-        overlaps pose estimation; finish with ``assemble(future.result(), ...)``."""
+        overlaps pose estimation; finish with ``assemble(future.result(), ...)``. ``extra``:
+        more classes to read besides the occluders (e.g. BACKGROUND, CLOTHES for D-26)."""
         if self._pool is None:
             self._pool = ThreadPoolExecutor(1, thread_name_prefix="arm-segment")
-        return self._pool.submit(self._timed_run, rgb, timestamp_ms)
+        return self._pool.submit(self._timed_run, rgb, timestamp_ms, extra)
 
-    def _timed_run(self, rgb: np.ndarray, timestamp_ms: float) -> dict[int, np.ndarray]:
+    def _timed_run(self, rgb: np.ndarray, timestamp_ms: float, extra=()) -> dict[int, np.ndarray]:
         t = time.perf_counter()
-        p = self._run(rgb, timestamp_ms, OCCLUDER_CLASSES)
+        p = self._run(rgb, timestamp_ms, (*OCCLUDER_CLASSES, *extra))
         self.last_run_ms = (time.perf_counter() - t) * 1000
         return p
 

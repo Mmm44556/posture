@@ -22,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-frames", action="store_true", help="pose only, no camera frame ring")
     s.add_argument("--no-mask", action="store_true", help="frames without the occluder mask")
     s.add_argument("--no-light", action="store_true", help="no ambient light estimate")
+    s.add_argument("--no-body-fit", action="store_true", help="no body fit (lengths / widths)")
     return p
 
 
@@ -36,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
             cfg.bridge.frames = False
         if args.no_mask:
             cfg.bridge.mask = False
+        if args.no_body_fit:
+            cfg.bridge.body_fit = False
         if args.no_light:
             cfg.bridge.light = False
         stats = run_stream(cfg, source, loop=args.loop, realtime=not args.fast,

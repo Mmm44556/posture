@@ -4,7 +4,8 @@
   world positions Python FK expects. Unity applies each packet the runtime way and compares bone
   positions with ``(-x, y, z)`` of these.
 - ``ring_fixture.bytes`` (M4): a small frame ring written by ``FrameMmapWriter`` (``ring_pixel``
-  gives every pixel), read back by the C# ``FrameRingReader``.
+  gives every pixel; odd frames also carry the D-26 label plane, ``ring_label``), read back by
+  the C# ``FrameRingReader``.
 - ``cloth_fixture.json`` (cloth): a hanging sheet run through Python ``ClothSim`` (ti.cpu f64,
   no collider) towards moving targets; the C# ``ClothSolver`` must give the same positions and
   the same edge order / colouring.
@@ -60,6 +61,7 @@ def build(assets_dir: Path = ROOT / "assets") -> dict:
 
 
 RING_W, RING_H, RING_SLOTS, RING_FRAMES = 8, 4, 3, 4
+RING_LABELS = (3, 2)  # label plane (width, height)
 
 
 def ring_pixel(seq: int) -> np.ndarray:
@@ -72,11 +74,20 @@ def ring_pixel(seq: int) -> np.ndarray:
     return px
 
 
+def ring_label(seq: int) -> np.ndarray:
+    """(label_h, label_w, 2) labels of frame ``seq`` (person, clothes)."""
+    y, x = np.mgrid[0 : RING_LABELS[1], 0 : RING_LABELS[0]]
+    return np.stack([(seq * 7 + y * 3 + x) % 256, (seq * 7 + y * 3 + x + 50) % 256], -1).astype(
+        np.uint8
+    )
+
+
 def build_ring(path: Path) -> bytes:
-    w = FrameMmapWriter(path, RING_W, RING_H, RING_SLOTS)
+    w = FrameMmapWriter(path, RING_W, RING_H, RING_SLOTS, RING_LABELS)
     for s in range(RING_FRAMES):  # 4 frames into 3 slots: seq 0 is overwritten
         px = ring_pixel(s)
-        w.write(s, 1000.0 + s * 33.0, px[..., :3], px[..., 3] if s % 2 else None)
+        w.write(s, 1000.0 + s * 33.0, px[..., :3], px[..., 3] if s % 2 else None,
+                ring_label(s) if s % 2 else None)  # fmt: skip
     w.mm[60:64] = 0  # writer pid: keep the file deterministic
     w.close()
     return path.read_bytes()

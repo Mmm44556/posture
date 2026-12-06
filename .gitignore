@@ -20,3 +20,7 @@ config.local.toml
 .DS_Store
 .vscode/
 .claude/settings.local.json
+
+# Third-party garment downloads (CLO-SET CONNECT etc.): licensed files, never committed
+T-shirt_fbx_thin/
+compare/

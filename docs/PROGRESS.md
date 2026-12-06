@@ -49,6 +49,31 @@
 
 ---
 
+## 2026-12-06  Unity 前端：體型貼合與露邊處理（D-26）  [x]
+- 做了什麼：
+  - Python：`core/bodyfit.py`（長度、寬度、MediaPipe 偏差修正、`fit_rig`、`fitted_model`、`BodyFitEstimator`）。封包加 `fit` / `girth`。ring 加 label 平面（person、clothes）。`Segmenter.submit` 可多讀類別，`vision_step` 可回傳機率。
+  - Unity：`BodyFit`（長度用子關節位置，寬度用 bindpose）、`AvatarDriver.anchorHips`、`FrameRingReader` 讀 label、`CameraBackground` 累積背景 plate 和畫露邊補丁（`PlateUpdate`、`LeakFill` shader）、K 鍵、HUD 顯示 leak fill 狀態。
+- 量測數字：
+  - Python `make check` 通過；Unity EditMode 33/33（新增 BodyFitTests 3 項、LeakFillTests 1 項、FrameRingTests 的 label 平面 1 項）。
+  - bench 影片（就是 CC0 身體）修正後的長度比例全部 1.00；寬度：胸 0.41、腰 0.33、臀 0.38、上臂 0.13、前臂 0.11、大腿 0.18、小腿 0.08 m（含真人衣服）。
+  - 合成測試：比例不同的人，擬合後 placement 的重投影誤差從 7.0 px 降到 4.0 px。
+  - Play（m04 西裝、同一幀比較）：關閉貼合時兩臂露出白袖子、兩腿旁露出牛仔褲；開啟後大部分被蓋住（m01 的 L：軀幹 1.12、前臂 0.83；G：胸 1.13、上臂 1.20、前臂 1.28）。
+  - 把 plate 填成洋紅色檢查補丁的判斷：舉手那側軀幹露出的白衣服和大腿內側的牛仔褲會被補。
+- 問題與處理：
+  - 你的終端機串流和我的 bench 串流同時寫同一個 port 和 ring，畫面變條紋。已請你停掉，之後只用一個串流。
+  - MediaPipe 的關節點和骨架關節有系統偏差（肩 0.88、前臂 1.12），用 CC0 渲染量出修正係數。
+  - 擬合後的骨架用 `LandmarkModel` 算手指偏移會錯（偏移是用固定世界座標算的），改成沿用原骨架的局部偏移。
+  - 軀幹只縮放脊椎鏈時只達到 1.037（目標 1.05），改成依實測的脊椎鏈占比換算。
+  - `Graphics.Blit` 在 URP 下 view-projection 沒設定，PlateUpdate 改成直接輸出 clip 座標。
+- 追加（同日）：
+  - 手臂加寬上限 `armGirthMax` 1.1（W 鍵切換），EditMode 34/34。
+  - CLO 免費 T 恤測試：`tools/clo_garment.py` 把 CLO 匯出的靜態網格（137 萬面）轉成衣櫃套裝 `m09_clo_tee_wool`（2.4 萬面、綁定姿勢與 m07 誤差 1.4e-5）。原始檔不進 git；授權未確認，只供內部測試。限制：CLO 人體手臂比 A-pose 低 14°，腋下有拉伸；整體偏貼身。測試後依使用者要求已從 Unity 移除（套裝、貼圖、材質、預覽、index 條目），轉換工具保留。
+  - 比對 ZERO10 影片：差距主要在展示衣服的選擇、拍攝環境、合成（陰影、調色），追蹤本身的誤差在 1–1.5% 畫面寬。
+- 下一輪注意事項：
+  - `[HUMAN]` 用真相機確認：先讓鏡頭看空場景幾秒（累積 plate）再走進去；站好約 5 秒讓長度、寬度收斂；看肩、腰、上臂的真衣服是否被蓋住或補掉；K 鍵前後比較。
+  - bench 影片裡的人從不離開，兩腿之間學不到 plate；人離得遠時分割解析度不夠，細的部位不會補。
+  - m01 的前臂比例被限制在下限附近（0.83），MakeHuman 的前臂比 CC0 長，之後可以檢查 Mixamo Hand 骨的位置。
+
 ## 2026-12-06  Unity 前端：新版衣櫃、2D landmark 疊圖、手影修正、新 UI（D-25）  [x]
 - 做了什麼：
   - Python：封包加可選欄位 `lm2d`（33 × [x, y, visibility]），重新產生 Unity fixture。

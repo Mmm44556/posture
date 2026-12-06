@@ -264,3 +264,17 @@ def test_lm2d_roundtrip_and_optional():
     d = p.to_dict()
     del d["lm2d"]
     assert PosePacket.decode(json.dumps(d).encode()).lm2d.shape == (0,)
+
+
+def test_body_fit_fields_roundtrip_and_optional():
+    """D-26: segment lengths and silhouette widths travel in the packet, optional."""
+    p = make_packet(5, 100.0, ["a"], np.array([[1.0, 0, 0, 0]]), np.eye(4), np.zeros(6))
+    p.fit = np.array([0.2, 0.26, 0.22, 0.13, 0.39, 0.42, 0.53])
+    p.girth = np.array([0.41, 0.33, 0.38, 0.0, 0.11, 0.17, 0.08])
+    q = PosePacket.decode(p.encode())
+    np.testing.assert_allclose(q.fit, p.fit, atol=1e-4)
+    np.testing.assert_allclose(q.girth, p.girth, atol=1e-4)
+    d = p.to_dict()
+    del d["fit"], d["girth"]
+    q = PosePacket.decode(json.dumps(d).encode())
+    assert q.fit.shape == (0,) and q.girth.shape == (0,)

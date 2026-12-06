@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from arm.core.frame_mmap import (
+    FLAG_LABELS,
     FLAG_MASK,
     HEADER_BYTES,
     SLOT_HEADER_BYTES,
@@ -120,3 +121,26 @@ def test_occluder_alpha_feathers_and_quantises():
     assert soft[20, 20] == 255 and soft[0, 0] == 0
     assert 0 < soft[20, 9] < 255  # feathered edge
     assert occluder_alpha(np.full((4, 4), 1.7, np.float32), 0).max() == 255  # clipped
+
+
+def test_label_plane_roundtrip_and_flag(tmp_path):
+    """D-26: an optional (label_h, label_w, 2) plane after the pixels; the stride grows and the
+    slot flag says whether this frame has labels."""
+    path = tmp_path / "ring"
+    w = FrameMmapWriter(path, 16, 8, 3, labels=(5, 3))
+    assert w.slot_bytes >= 64 + 16 * 8 * 4 + 5 * 3 * 2
+    lab = np.arange(5 * 3 * 2, dtype=np.uint8).reshape(3, 5, 2)
+    rgb = np.full((8, 16, 3), 7, np.uint8)
+    w.write(1, 10.0, rgb, np.full((8, 16), 9, np.uint8), lab)
+    w.write(2, 20.0, rgb)
+    r = FrameMmapReader(path)
+    assert (r.label_w, r.label_h) == (5, 3)
+    seq, _, px, flags, got = r.read(seq=1, labels=True)
+    assert flags == FLAG_MASK | FLAG_LABELS
+    np.testing.assert_array_equal(got, lab)
+    assert (px[..., :3] == 7).all() and (px[..., 3] == 9).all()
+    assert r.read(seq=2, labels=True)[4] is None and r.read(seq=2)[3] == 0
+    with pytest.raises(ValueError):
+        w.write(3, 30.0, rgb, None, np.zeros((2, 2, 2), np.uint8))
+    plain = FrameMmapWriter(tmp_path / "plain", 16, 8, 3)  # no plane: header says 0 x 0
+    assert (FrameMmapReader(tmp_path / "plain").label_w, plain.labels) == (0, None)

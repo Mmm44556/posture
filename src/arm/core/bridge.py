@@ -22,6 +22,10 @@ left side at +X, metres, quaternions ``[w, x, y, z]``):
   ``move_right``).
 - ``lm2d`` (optional, D-25): the raw 2D landmarks for the front end's tracking overlay, flat
   ``[x, y, visibility] * 33`` (MediaPipe order, normalised UNMIRRORED image coordinates).
+- ``fit`` / ``girth`` (optional, D-26, ``arm.core.bodyfit``): the person's segment lengths
+  (``bodyfit.SEGMENTS``, metres at the rig's scale; empty until estimated) and silhouette
+  widths (``bodyfit.WIDTHS``, metres, 0 = not measured yet; empty = none), for fitting the
+  front end's character to the person.
 
 The front end (Unity + glTFast) converts once on receipt; glTFast imports glTF by negating X,
 so a point ``(x, y, z)`` becomes ``(-x, y, z)`` and a rotation ``[w, x, y, z]`` becomes Unity's
@@ -64,6 +68,8 @@ class PosePacket:
     facing: bool = False
     hint: str = ""
     lm2d: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (33*3,) x,y,visibility
+    fit: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (7,) segment lengths, m
+    girth: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (7,) widths, m (0 = unknown)
 
     def to_dict(self) -> dict:
         r = lambda a: np.round(np.asarray(a, np.float64).ravel(), _DECIMALS).tolist()  # noqa: E731
@@ -76,6 +82,8 @@ class PosePacket:
             "light": r(self.light), "hands": r(self.hands), "facing": bool(self.facing),
             "hint": str(self.hint),
             "lm2d": np.round(np.asarray(self.lm2d, np.float64).ravel(), 4).tolist(),
+            "fit": np.round(np.asarray(self.fit, np.float64).ravel(), 4).tolist(),
+            "girth": np.round(np.asarray(self.girth, np.float64).ravel(), 4).tolist(),
         }  # fmt: skip
 
     def encode(self) -> bytes:
@@ -98,7 +106,9 @@ class PosePacket:
                    np.asarray(d["cam"], np.float64),
                    np.asarray(d.get("light", []), np.float64),
                    np.asarray(d.get("hands", []), np.float64), bool(d.get("facing", False)),
-                   str(d.get("hint", "")), np.asarray(d.get("lm2d", []), np.float64))  # fmt: skip
+                   str(d.get("hint", "")), np.asarray(d.get("lm2d", []), np.float64),
+                   np.asarray(d.get("fit", []), np.float64),
+                   np.asarray(d.get("girth", []), np.float64))  # fmt: skip
 
 
 def make_packet(seq: int, timestamp_ms: float, names: list[str], rotations: np.ndarray | None,
