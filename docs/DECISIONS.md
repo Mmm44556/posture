@@ -2,6 +2,15 @@
 
 已定案的決策不要推翻。要改的話在 PROGRESS「待人工決定」提出，由人工決定後在這裡追加新條目。
 
+## 目前狀態（D-27 之後）
+D-27 把專案改成 monorepo：`tracker/`（Python 追蹤服務）＋ `packages/com.armirror.tracking`（Unity 共用套件）＋ `apps/*`（Unity app）。Python 試穿渲染器 `arm.tryon` 已退役，以下條目依狀態分類：
+
+| 狀態 | 條目 |
+|---|---|
+| 有效 | D-01、D-03、D-04、D-05、D-06、D-09、D-10、D-14、D-19（分工與傳輸；`tryon/` 的部分已退役）、D-20–D-26（現在是 `apps/dressing` 與共用套件的行為）、D-27 |
+| 被取代 | D-02（全部用 Python → D-19）、D-07（Python 蒙皮與渲染 → D-19）|
+| 隨 `arm.tryon` 退役，只留作歷史 | D-08（`assets/garments` 已移除；人體 glb 仍不改）、D-11、D-12、D-13、D-15、D-16（演算法仍是 Unity `ClothSolver` 的依據，fixture 已凍結）、D-17、D-18 |
+
 ## D-01 走即時 3D 路線，不用擴散模型做即時畫面
 擴散模型（IDM-VTON、CatVTON、FASHN VTON 等）每張要好幾秒，無法即時跟動。即時畫面用「姿態追蹤 + 骨架驅動 3D 衣服 + 合成」，跟 ZERO10 的做法同一類。擴散模型只可能用在「拍照」功能（M9，預設關閉）。
 
@@ -233,86 +242,47 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 
 ---
 
-## 依賴授權表
-新增依賴時追加一列。授權以套件官方 LICENSE 為準，由 `tools/check_licenses.py` 自動檢查（已加入 `make check`）。它檢查 `arm` 的 runtime 依賴樹，遇到 GPL/AGPL/非商用/研究限定就失敗；判斷不出授權的套件也會失敗，要人工讀過上游 LICENSE 後加進腳本的 `OVERRIDES`。LGPL 不自動放行。
+## D-27 Monorepo：追蹤服務 + 共用 Unity 套件 + 多個 app（2026-12-06，使用者決定）
+- **使用者原話**：「把這 python 端的追蹤架構作為延伸，這專案會是一個 monorepo……我只要運行 python 端傳遞追蹤資料就好，app 部分就透過 unity 啟動，這樣就共用同個架構」；「不保留歷史，退役 tryon，一次一個 app，沿用 posture」；「app 可以先有 dressing 就好，其他 app 可以先留空資料夾」；「目前整個專案都可以重構，包含文件也能移除重構」。
+- **結構**：
+  - `tracker/`：Python uv 專案（套件名 `arm-tracker`）。`arm.core`（相機、姿態、分割、濾波、retarget、placement、體型貼合、光線、手勢、站位、封包、ring）與 `arm.service`（CLI `arm-tracker stream`）。`assets/body/`（追蹤骨架 glb、joints、rom_poses）、`fixtures/`、`models/`、`tools/`、`tests/` 都在裡面。
+  - `packages/com.armirror.tracking/`：Unity 套件（asmdef `ArmMirror.Tracking`，namespace `ArmMirror`）。接收端與共用顯示：`PosePacket`、`PoseReceiver`、`PoseConvert`、`PoseApplier`、`FrameRingReader`、`CameraBackground`、`CameraLight`、`MirrorDisplay`、`AvatarDriver`、`DwellSelector`，shader `CameraBackground`、`CameraForeground`、`DepthOnly`、`PlateUpdate`、`LeakFill`，以及追蹤骨架 `Runtime/Models/Body/tryon_body_v1.glb`。測試 `ArmMirror.Tracking.Tests`。
+  - `apps/<name>/`：各自獨立的 Unity 專案，用 `Packages/manifest.json` 的 `"com.armirror.tracking": "file:../../../packages/com.armirror.tracking"` 引用套件，並列在 `testables`。目前 `apps/dressing`（原 `/Users/mark/Unity/Postrue tracking`，asmdef 改名 `ArmMirror.Dressing`），`apps/face_tracking`、`apps/avatar_tracking` 是空資料夾。
+- **一次只跑一個 app**：tracker 送到固定的 `127.0.0.1:50555` 與 `/tmp/armirror.ring`，同時開兩個 app 會搶同一個 port。
+- **協定 fixture 的正本在套件裡**：`packages/com.armirror.tracking/Tests/Editor/Fixtures/`（`pose_roundtrip.json`、`ring_fixture.bytes`），由 `tracker/tools/export_protocol_fixtures.py` 產生，Python 測試檢查是否過期，Unity 測試直接讀。`apps/dressing` 的 `cloth_fixture.json`、`gesture_fixture.json` 是凍結的（產生它們的 Python `ClothSim` 與手勢 fixture 程式已隨 tryon 移除）。
+- **退役**：`arm.tryon`（Python 渲染、蒙皮、碰撞、布料、合成、視窗 App、拍照接口）、`core/bodyshape.py`、`core/shape_basis.py`、`core/monitor.py`、`core/shm.py`（行程間 ring 與 watchdog）、`assets/garments/`、`assets_meta/`、`body_shape_basis.json`、bench 與相關工具和測試。追蹤骨架改由新的 `core/rig_gltf.py` 讀取（只讀關節與 inverse bind matrix）。
+- **移除的依賴**：taichi、pygfx、wgpu、rendercanvas、trimesh、rtree。runtime 依賴剩 mediapipe、numpy、pygltflib、scipy（`check_licenses.py` 28 個套件全部可商用）。
+- **Git**：Unity 專案的歷史不搬進來（原 repo 留在 `/Users/mark/Unity/Postrue tracking`，驗證完可刪），posture 原本的歷史保留。`apps/dressing/.gitignore` 排除 Library、Temp、UserSettings；`apps/dressing/.gitattributes` 讓 `Assets/Characters/**` 的 fbx、png 走 Git LFS。
+- **新增 app 的方法**：見 `docs/SPEC.md` §5。
 
+## 依賴授權表
+新增任何依賴前先確認授權可商用，記在這裡。Python runtime 的完整明細由 `cd tracker && uv run python tools/check_licenses.py --markdown` 產生。
+
+### Python（`tracker/`）
 | 套件 | 版本 | 用途 | 授權 | 備註 |
 |---|---|---|---|---|
-| numpy | 2.4.6 | 數值 | BSD-3-Clause（含 0BSD/MIT/Zlib/CC0 子元件） | |
-| scipy | 1.17.1 | 數值、lsq_linear | BSD-3-Clause | |
 | mediapipe | 1.3.0 | 姿態、分割 | Apache-2.0 | 模型檔另記於下 |
-| opencv-contrib-python | 5.1.0.95 | 相機、影像、solvePnP | Apache-2.0 | 由 mediapipe 帶入。**不另裝 opencv-python**（兩者都提供 `cv2`，會互相覆蓋） |
-| taichi | 1.7.4 | 蒙皮、碰撞、布料 | Apache-2.0 | `ti.metal`；CI 用 `ti.cpu` |
-| pygfx | 0.18.0 | 渲染 | BSD-2-Clause | 已安裝確認 |
-| wgpu | 0.33.0 | 渲染後端 | BSD-2-Clause | 已安裝確認 |
-| rendercanvas | 3.1.0 | 視窗/離屏畫布 | BSD-2-Clause | 已安裝確認 |
-| pygltflib | 1.16.5 | glTF 讀取 | MIT | |
-| trimesh | 5.2.2 | 測試/工具用幾何查詢 | MIT | dev group，不進熱路徑也不進 runtime |
+| opencv-contrib-python | 5.1.0.95 | 相機、影像、solvePnP | Apache-2.0 | 由 mediapipe 帶入。**不另裝 opencv-python**（D-10） |
+| numpy | 2.4.6 | 數值 | BSD-3-Clause（含 0BSD/MIT/Zlib/CC0 子元件） | |
+| scipy | 1.17.1 | 數值、旋轉 | BSD-3-Clause | |
+| pygltflib | 1.16.5 | 讀追蹤骨架 glb | MIT | |
 | pytest, ruff | 9.2.0, 0.17.6 | 開發/測試 | MIT | dev group |
 | hatchling | — | 建置後端 | MIT | 僅建置 |
-| rtmlib（選配） | 未安裝 | RTMPose/RTMW 推論 | Apache-2.0 | T-34 時安裝並重新檢查；權重訓練資料授權需另行確認 |
-| onnxruntime（選配） | 未安裝 | rtmlib 後端 | MIT | 同上 |
-| Unity 6（6000.6.12f1）+ URP 17.6.0 | — | 前端渲染、合成、UI（D-19） | Unity 服務條款（可商用） | 不在 Python 依賴樹，`check_licenses.py` 不檢查 |
-| glTFast（com.unity.cloud.gltfast） | 6.21.0 | Unity 匯入 glb | Apache-2.0 | |
-| Burst / Mathematics / Collections（com.unity.burst 1.8.17、mathematics 1.3.2、collections 2.4.3） | — | Unity 布料解算（D-22） | Unity Companion License（可商用，限 Unity 內使用） | 範本原本就有 Burst；後兩個是它的依賴 |
+| rtmlib、onnxruntime（選配） | 未安裝 | RTMPose/RTMW | Apache-2.0、MIT | 安裝時重新檢查權重的訓練資料授權 |
 
-值得注意的間接依賴：`certifi` 是 MPL-2.0（檔案層級的弱 copyleft，未修改原始碼可商用）；mediapipe 會帶入 matplotlib（PSF）與 sounddevice（MIT，內含 PortAudio）。
-
-### 完整 runtime 依賴明細（`uv run python tools/check_licenses.py --markdown` 產生，2026-12-05）
-| 套件 | 版本 | 授權 | 來源 |
-|---|---|---|---|
-| absl-py | 2.5.1 | Apache-2.0 | https://pypi.org/project/absl-py/2.5.1/ |
-| certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) | https://pypi.org/project/certifi/2026.11.20/ |
-| cffi | 2.1.1 | MIT-0 | https://pypi.org/project/cffi/2.1.1/ |
-| colorama | 0.4.6 | BSD License | https://pypi.org/project/colorama/0.4.6/ |
-| contourpy | 1.3.3 | BSD License | https://pypi.org/project/contourpy/1.3.3/ |
-| cycler | 0.12.1 | BSD License | https://pypi.org/project/cycler/0.12.1/ |
-| dataclasses-json | 0.6.7 | MIT License | https://pypi.org/project/dataclasses-json/0.6.7/ |
-| deprecated | 1.3.1 | MIT License | https://pypi.org/project/deprecated/1.3.1/ |
-| dill | 0.4.1 | BSD License | https://pypi.org/project/dill/0.4.1/ |
-| flatbuffers | 25.12.19 | Apache Software License | https://pypi.org/project/flatbuffers/25.12.19/ |
-| fonttools | 4.69.1 | MIT | https://pypi.org/project/fonttools/4.69.1/ |
-| freetype-py | 2.5.1 | BSD License | https://pypi.org/project/freetype-py/2.5.1/ |
-| hsluv | 5.0.5 | MIT | https://pypi.org/project/hsluv/5.0.5/ |
-| jinja2 | 3.1.6 | BSD License | https://pypi.org/project/jinja2/3.1.6/ |
-| kiwisolver | 1.5.1 | BSD License | https://pypi.org/project/kiwisolver/1.5.1/ |
-| markdown-it-py | 4.3.0 | MIT License | https://pypi.org/project/markdown-it-py/4.3.0/ |
-| markupsafe | 3.0.4 | BSD-3-Clause | https://pypi.org/project/markupsafe/3.0.4/ |
-| marshmallow | 3.26.2 | MIT License | https://pypi.org/project/marshmallow/3.26.2/ |
-| matplotlib | 3.11.2 | Python Software Foundation License | https://pypi.org/project/matplotlib/3.11.2/ |
-| mdurl | 0.1.2 | MIT License | https://pypi.org/project/mdurl/0.1.2/ |
-| mediapipe | 1.3.0 | Apache Software License | https://pypi.org/project/mediapipe/1.3.0/ |
-| mypy-extensions | 1.2.0 | MIT | https://pypi.org/project/mypy-extensions/1.2.0/ |
-| numpy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://pypi.org/project/numpy/2.4.6/ |
-| opencv-contrib-python | 5.1.0.95 | Apache Software License | https://pypi.org/project/opencv-contrib-python/5.1.0.95/ |
-| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | https://pypi.org/project/packaging/26.4/ |
-| pillow | 13.0.0 | MIT-CMU | https://pypi.org/project/pillow/13.0.0/ |
-| pycparser | 3.12 | BSD-3-Clause | https://pypi.org/project/pycparser/3.12/ |
-| pygfx | 0.18.0 | BSD | https://pypi.org/project/pygfx/0.18.0/ |
-| pygltflib | 1.16.5 | MIT License | https://pypi.org/project/pygltflib/1.16.5/ |
-| pygments | 2.21.0 | BSD-2-Clause | https://pypi.org/project/pygments/2.21.0/ |
-| pylinalg | 0.6.8 | MIT | https://pypi.org/project/pylinalg/0.6.8/ |
-| pyparsing | 3.3.3 | MIT | https://pypi.org/project/pyparsing/3.3.3/ |
-| python-dateutil | 4.0.0 | BSD-3-Clause | https://pypi.org/project/python-dateutil/4.0.0/ |
-| rendercanvas | 3.1.0 | BSD | https://pypi.org/project/rendercanvas/3.1.0/ |
-| rich | 15.0.0 | MIT License | https://pypi.org/project/rich/15.0.0/ |
-| rubicon-objc | 0.6.0 | BSD-3-Clause | https://pypi.org/project/rubicon-objc/0.6.0/ |
-| scipy | 1.17.1 | BSD License | https://pypi.org/project/scipy/1.17.1/ |
-| sounddevice | 0.5.6 | MIT | https://pypi.org/project/sounddevice/0.5.6/ |
-| taichi | 1.7.4 | Apache Software License | https://pypi.org/project/taichi/1.7.4/ |
-| typing-extensions | 4.16.0 | PSF-2.0 | https://pypi.org/project/typing-extensions/4.16.0/ |
-| typing-inspect | 0.9.0 | MIT License | https://pypi.org/project/typing-inspect/0.9.0/ |
-| tzdata | 2026.6 | Apache-2.0 | https://pypi.org/project/tzdata/2026.6/ |
-| uharfbuzz | 0.57.0 | Apache License 2.0 | https://pypi.org/project/uharfbuzz/0.57.0/ |
-| wgpu | 0.33.0 | BSD | https://pypi.org/project/wgpu/0.33.0/ |
-| wrapt | 2.5.2 | BSD-2-Clause | https://pypi.org/project/wrapt/2.5.2/ |
+### Unity（`packages/`、`apps/`）
+| 套件 | 版本 | 用途 | 授權 | 備註 |
+|---|---|---|---|---|
+| Unity 6（6000.6.12f1）+ URP 17.6.0 | — | app 渲染、合成、UI（D-19） | Unity 服務條款（可商用） | Personal 版有營收門檻，商用前確認方案 |
+| glTFast（com.unity.cloud.gltfast） | 6.21.0 | 匯入追蹤骨架 glb | Apache-2.0 | 共用套件的依賴 |
+| Input System | 1.20.1 | 鍵盤 | Unity Companion License | 共用套件的依賴 |
+| Burst / Mathematics / Collections（com.unity.burst、mathematics、collections） | 2.0.0、1.4.0、6.6.0（packages-lock，2026-12-06） | dressing 的布料解算（D-22） | Unity Companion License（可商用，限 Unity 內使用） | 只在 `apps/dressing` |
 
 | 模型/素材 | 授權 | 備註 |
 |---|---|---|
 | MediaPipe pose_landmarker lite/full/heavy（float16/1） | Apache-2.0 | 官方 model card「BlazePose GHUM 3D」（2021-04）。授權欄位查自 huggingface.co/litert-community/MediaPipe-PoseLandmarker-*（與 Google 檔案相同的鏡像）；Google 原始 PDF 原文未逐字核對。model card 的 out-of-scope：監控、身分辨識、攸關生命的決策；單人、4 m 內。sha256 寫在 `tools/fetch_models.py` |
 | MediaPipe selfie_multiclass_256x256（float32/1） | Apache-2.0 | 官方 model card「Multiclass Segmentation」（2023-05），查證方式同上。類別：0 背景、1 頭髮、2 身體皮膚、3 臉部皮膚、4 衣服、5 其他（T-32 仍要從 metadata 驗證） |
 | TRYON_BODY_v1 | CC0 | Blender Studio Human Base Meshes v1.4.1 |
-| garments/* | internal（作者 blender-mcp） | 商用前需確認貼圖來源 |
 | MakeHuman system assets（`avatar.fbx` 的人體、衣服、鞋、眼睛、貼圖） | CC0 | 官方說明 system assets 為 CC0：https://static.makehumancommunity.org/about/license.html 、https://static.makehumancommunity.org/assets/assetpacks/index.html 。下載的 zip 裡沒有 LICENSE 檔，素材檔頭也沒寫授權。社群的部分眼睛材質包是 CC-BY，**未使用**。測試用素材，之後會換掉 |
 | MPFB（MakeHuman Blender 外掛） | GPLv3 | 只是生成工具，在 `armirror-avatar/` 裡由 Blender 執行。GPL 不涵蓋它產生的輸出，也不進 runtime 或任何發佈物 |
 | MakeHuman asset packs（`armirror-avatar/` 的 15 套服裝與配件用到的：system_assets、shirts01、pants01、skirts01、dress01、glasses01、hats01、gloves01） | CC0 | 各 pack 頁面標示 CC0（https://static.makehumancommunity.org/assets/assetpacks/index.html），zip 在 `armirror-avatar/downloads/`。D-25 起取代舊的 CC0 衣服和 `avatar.fbx` |

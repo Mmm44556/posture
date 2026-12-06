@@ -1,0 +1,13 @@
+{
+  "name": "com.armirror.tracking",
+  "version": "0.1.0",
+  "displayName": "ArmMirror Tracking",
+  "description": "Unity side of the arm-tracker service: pose packets over UDP, the camera frame and label ring, the mirrored camera background, scene light from the camera, and a driver that maps the tracking skeleton onto any Humanoid.",
+  "unity": "6000.6",
+  "dependencies": {
+    "com.unity.cloud.gltfast": "6.21.0",
+    "com.unity.inputsystem": "1.20.1",
+    "com.unity.render-pipelines.universal": "17.6.0",
+    "com.unity.ugui": "2.6.0"
+  }
+}

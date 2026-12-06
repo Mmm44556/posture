@@ -1,0 +1,385 @@
+[
+  {
+    "name": "m01_tee_jeans",
+    "kind": "outfits",
+    "test": "baseline: tight short-sleeve tee, one-piece suit mesh",
+    "items": [
+      "male_casualsuit06",
+      "shoes06"
+    ],
+    "height_m": 1.746,
+    "files": [
+      "outfits/m01_tee_jeans.glb",
+      "outfits/m01_tee_jeans.fbx",
+      "outfits/m01_tee_jeans_preview.png"
+    ],
+    "meshes": {
+      "m01_tee_jeans.body": 17256,
+      "m01_tee_jeans.low-poly": 172,
+      "m01_tee_jeans.male_casualsuit06": 7168,
+      "m01_tee_jeans.shoes06": 3064
+    }
+  },
+  {
+    "name": "m02_longsleeve_jeans",
+    "kind": "outfits",
+    "test": "long sleeves: elbow bend, sleeve over wrist, hand occlusion",
+    "items": [
+      "male_casualsuit02",
+      "shoes01"
+    ],
+    "height_m": 1.732,
+    "files": [
+      "outfits/m02_longsleeve_jeans.glb",
+      "outfits/m02_longsleeve_jeans.fbx",
+      "outfits/m02_longsleeve_jeans_preview.png"
+    ],
+    "meshes": {
+      "m02_longsleeve_jeans.body": 15816,
+      "m02_longsleeve_jeans.low-poly": 172,
+      "m02_longsleeve_jeans.male_casualsuit02": 4120,
+      "m02_longsleeve_jeans.shoes01": 3320
+    }
+  },
+  {
+    "name": "m03_jacket_layered",
+    "kind": "outfits",
+    "test": "outer layer: thick puffer jacket over shirt, volume, layering",
+    "items": [
+      "male_casualsuit05",
+      "shoes03"
+    ],
+    "height_m": 1.754,
+    "files": [
+      "outfits/m03_jacket_layered.glb",
+      "outfits/m03_jacket_layered.fbx",
+      "outfits/m03_jacket_layered_preview.png"
+    ],
+    "meshes": {
+      "m03_jacket_layered.body": 15816,
+      "m03_jacket_layered.low-poly": 172,
+      "m03_jacket_layered.male_casualsuit05": 5996,
+      "m03_jacket_layered.shoes03": 4128
+    }
+  },
+  {
+    "name": "m04_formal_suit",
+    "kind": "outfits",
+    "test": "formal: stiff jacket, collar and tie, shoulder lift",
+    "items": [
+      "male_elegantsuit01",
+      "shoes02"
+    ],
+    "height_m": 1.746,
+    "files": [
+      "outfits/m04_formal_suit.glb",
+      "outfits/m04_formal_suit.fbx",
+      "outfits/m04_formal_suit_preview.png"
+    ],
+    "meshes": {
+      "m04_formal_suit.body": 15480,
+      "m04_formal_suit.low-poly": 172,
+      "m04_formal_suit.male_elegantsuit01": 14956,
+      "m04_formal_suit.shoes02": 3064
+    }
+  },
+  {
+    "name": "m05_polo_shorts",
+    "kind": "outfits",
+    "test": "separate top + bottom (swap independently), bare legs and knees",
+    "items": [
+      "namuhekam_male_polo_shirt",
+      "cortu_jeans_shorts",
+      "shoes05"
+    ],
+    "height_m": 1.746,
+    "files": [
+      "outfits/m05_polo_shorts.glb",
+      "outfits/m05_polo_shorts.fbx",
+      "outfits/m05_polo_shorts_preview.png"
+    ],
+    "meshes": {
+      "m05_polo_shorts.body": 21814,
+      "m05_polo_shorts.cortu_jeans_shorts": 500,
+      "m05_polo_shorts.low-poly": 172,
+      "m05_polo_shorts.namuhekam_male_polo_shirt": 4106,
+      "m05_polo_shorts.shoes05": 3064
+    }
+  },
+  {
+    "name": "m06_sweater_cargo",
+    "kind": "outfits",
+    "test": "thick knit long sleeves + loose pants, separates",
+    "items": [
+      "toigo_fisherman_sweater",
+      "cortu_cargo_pants",
+      "shoes04"
+    ],
+    "height_m": 1.732,
+    "files": [
+      "outfits/m06_sweater_cargo.glb",
+      "outfits/m06_sweater_cargo.fbx",
+      "outfits/m06_sweater_cargo_preview.png"
+    ],
+    "meshes": {
+      "m06_sweater_cargo.body": 22228,
+      "m06_sweater_cargo.cortu_cargo_pants": 392,
+      "m06_sweater_cargo.low-poly": 172,
+      "m06_sweater_cargo.shoes04": 3320,
+      "m06_sweater_cargo.toigo_fisherman_sweater": 4164
+    }
+  },
+  {
+    "name": "m07_tucked_tee_wool",
+    "kind": "outfits",
+    "test": "tucked hem: top/bottom overlap at the waistband (layer order)",
+    "items": [
+      "toigo_wool_pants",
+      "toigo_basic_tucked_t-shirt",
+      "shoes02"
+    ],
+    "height_m": 1.746,
+    "files": [
+      "outfits/m07_tucked_tee_wool.glb",
+      "outfits/m07_tucked_tee_wool.fbx",
+      "outfits/m07_tucked_tee_wool_preview.png"
+    ],
+    "meshes": {
+      "m07_tucked_tee_wool.body": 22228,
+      "m07_tucked_tee_wool.low-poly": 172,
+      "m07_tucked_tee_wool.shoes02": 3064,
+      "m07_tucked_tee_wool.toigo_basic_tucked_t-shirt": 2700,
+      "m07_tucked_tee_wool.toigo_wool_pants": 2674
+    }
+  },
+  {
+    "name": "m08_workwear",
+    "kind": "outfits",
+    "test": "workwear overall: loose torso, many seams",
+    "items": [
+      "male_worksuit01",
+      "shoes03"
+    ],
+    "height_m": 1.754,
+    "files": [
+      "outfits/m08_workwear.glb",
+      "outfits/m08_workwear.fbx",
+      "outfits/m08_workwear_preview.png"
+    ],
+    "meshes": {
+      "m08_workwear.body": 16768,
+      "m08_workwear.low-poly": 172,
+      "m08_workwear.male_worksuit01": 6986,
+      "m08_workwear.shoes03": 4128
+    }
+  },
+  {
+    "name": "f01_tee_jeans",
+    "kind": "outfits",
+    "test": "female baseline: tight tee + jeans",
+    "items": [
+      "female_casualsuit01",
+      "shoes06"
+    ],
+    "height_m": 1.602,
+    "files": [
+      "outfits/f01_tee_jeans.glb",
+      "outfits/f01_tee_jeans.fbx",
+      "outfits/f01_tee_jeans_preview.png"
+    ],
+    "meshes": {
+      "f01_tee_jeans.body": 17012,
+      "f01_tee_jeans.female_casualsuit01": 4236,
+      "f01_tee_jeans.low-poly": 172,
+      "f01_tee_jeans.shoes06": 3064
+    }
+  },
+  {
+    "name": "f02_tee_miniskirt",
+    "kind": "outfits",
+    "test": "short skirt: hem vs. thighs when walking / sitting, separates",
+    "items": [
+      "joepal_crude_t-shirt_female",
+      "frankyaye_mini_skirt_02",
+      "shoes01"
+    ],
+    "height_m": 1.59,
+    "files": [
+      "outfits/f02_tee_miniskirt.glb",
+      "outfits/f02_tee_miniskirt.fbx",
+      "outfits/f02_tee_miniskirt_preview.png"
+    ],
+    "meshes": {
+      "f02_tee_miniskirt.body": 19432,
+      "f02_tee_miniskirt.frankyaye_mini_skirt_02": 2600,
+      "f02_tee_miniskirt.joepal_crude_t-shirt_female": 2068,
+      "f02_tee_miniskirt.low-poly": 172,
+      "f02_tee_miniskirt.shoes01": 3320
+    }
+  },
+  {
+    "name": "f03_camisole_longskirt",
+    "kind": "outfits",
+    "test": "long full skirt: needs cloth simulation (skinning alone splits between legs), bare shoulders",
+    "items": [
+      "toigo_camisole_top",
+      "toigo_long_full_skirt",
+      "shoes02"
+    ],
+    "height_m": 1.602,
+    "files": [
+      "outfits/f03_camisole_longskirt.glb",
+      "outfits/f03_camisole_longskirt.fbx",
+      "outfits/f03_camisole_longskirt_preview.png"
+    ],
+    "meshes": {
+      "f03_camisole_longskirt.body": 18060,
+      "f03_camisole_longskirt.low-poly": 172,
+      "f03_camisole_longskirt.shoes02": 3064,
+      "f03_camisole_longskirt.toigo_camisole_top": 8232,
+      "f03_camisole_longskirt.toigo_long_full_skirt": 5848
+    }
+  },
+  {
+    "name": "f04_halter_dress",
+    "kind": "outfits",
+    "test": "one-piece dress spanning torso + legs, bare back and arms",
+    "items": [
+      "toigo_halter_dress_knee_length",
+      "shoes02"
+    ],
+    "height_m": 1.602,
+    "files": [
+      "outfits/f04_halter_dress.glb",
+      "outfits/f04_halter_dress.fbx",
+      "outfits/f04_halter_dress_preview.png"
+    ],
+    "meshes": {
+      "f04_halter_dress.body": 20112,
+      "f04_halter_dress.low-poly": 172,
+      "f04_halter_dress.shoes02": 3064,
+      "f04_halter_dress.toigo_halter_dress_knee_length": 3936
+    }
+  },
+  {
+    "name": "f05_sweater_harem",
+    "kind": "outfits",
+    "test": "loose long sleeves + very loose pants (cloth sim candidate)",
+    "items": [
+      "toigo_fisherman_sweater",
+      "toigo_harem_pants",
+      "shoes06"
+    ],
+    "height_m": 1.602,
+    "files": [
+      "outfits/f05_sweater_harem.glb",
+      "outfits/f05_sweater_harem.fbx",
+      "outfits/f05_sweater_harem_preview.png"
+    ],
+    "meshes": {
+      "f05_sweater_harem.body": 19764,
+      "f05_sweater_harem.low-poly": 172,
+      "f05_sweater_harem.shoes06": 3064,
+      "f05_sweater_harem.toigo_fisherman_sweater": 4164,
+      "f05_sweater_harem.toigo_harem_pants": 10912
+    }
+  },
+  {
+    "name": "f06_turtleneck_shorts",
+    "kind": "outfits",
+    "test": "high neck (chin / neck occlusion), bare shoulders and legs",
+    "items": [
+      "toigo_turtleneck_halter_top",
+      "cortu_jeans_shorts",
+      "shoes05"
+    ],
+    "height_m": 1.602,
+    "files": [
+      "outfits/f06_turtleneck_shorts.glb",
+      "outfits/f06_turtleneck_shorts.fbx",
+      "outfits/f06_turtleneck_shorts_preview.png"
+    ],
+    "meshes": {
+      "f06_turtleneck_shorts.body": 20092,
+      "f06_turtleneck_shorts.cortu_jeans_shorts": 500,
+      "f06_turtleneck_shorts.low-poly": 172,
+      "f06_turtleneck_shorts.shoes05": 3064,
+      "f06_turtleneck_shorts.toigo_turtleneck_halter_top": 5504
+    }
+  },
+  {
+    "name": "f07_sportsuit",
+    "kind": "outfits",
+    "test": "skin-tight sportswear: body poking through, z-fighting with the occluder",
+    "items": [
+      "female_sportsuit01",
+      "shoes04"
+    ],
+    "height_m": 1.59,
+    "files": [
+      "outfits/f07_sportsuit.glb",
+      "outfits/f07_sportsuit.fbx",
+      "outfits/f07_sportsuit_preview.png"
+    ],
+    "meshes": {
+      "f07_sportsuit.body": 18524,
+      "f07_sportsuit.female_sportsuit01": 3436,
+      "f07_sportsuit.low-poly": 172,
+      "f07_sportsuit.shoes04": 3320
+    }
+  },
+  {
+    "name": "acc_male",
+    "kind": "accessories",
+    "test": "rigid attachments (necklaces, watch, bracelet, ring, earrings, glasses, cap) and skinned gloves (finger tracking)",
+    "items": [
+      "kwnet_at_optical_glasses",
+      "jujube_newsboy_cap",
+      "toigo_gloves_short"
+    ],
+    "height_m": 1.754,
+    "files": [
+      "accessories/acc_male.glb",
+      "accessories/acc_male.fbx",
+      "accessories/acc_male_preview.png"
+    ],
+    "meshes": {
+      "ACC_necklace_chain": 768,
+      "ACC_necklace_pendant": 896,
+      "ACC_watch_left": 768,
+      "ACC_bracelet_right": 960,
+      "ACC_ring_left": 512,
+      "ACC_earrings": 1344,
+      "ACC_jujube_newsboy_cap": 996,
+      "ACC_kwnet_at_optical_glasses": 6196,
+      "ACC_toigo_gloves_short": 4544
+    }
+  },
+  {
+    "name": "acc_female",
+    "kind": "accessories",
+    "test": "same set fitted to the female body",
+    "items": [
+      "toigo_round_glasses_leopard",
+      "fedora01",
+      "toigo_gloves_medium"
+    ],
+    "height_m": 1.615,
+    "files": [
+      "accessories/acc_female.glb",
+      "accessories/acc_female.fbx",
+      "accessories/acc_female_preview.png"
+    ],
+    "meshes": {
+      "ACC_necklace_chain": 768,
+      "ACC_necklace_pendant": 896,
+      "ACC_watch_left": 768,
+      "ACC_bracelet_right": 960,
+      "ACC_ring_left": 512,
+      "ACC_earrings": 1344,
+      "ACC_fedora01": 1244,
+      "ACC_toigo_gloves_medium": 5744,
+      "ACC_toigo_round_glasses_leopard": 4396
+    }
+  }
+]

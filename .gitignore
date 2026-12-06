@@ -1,4 +1,4 @@
-# Python
+# Python (tracker/)
 __pycache__/
 *.py[cod]
 .venv
@@ -7,8 +7,6 @@ __pycache__/
 .ruff_cache/
 dist/
 build/
-
-# Project
 models/
 reports/
 !reports/golden/
@@ -16,11 +14,13 @@ reports/
 *.npz
 config.local.toml
 
+# Unity: each app has its own .gitignore (Library, Temp, UserSettings, ...)
+
 # OS / editor
 .DS_Store
 .vscode/
+.idea/
 .claude/settings.local.json
 
-# Third-party garment downloads (CLO-SET CONNECT etc.): licensed files, never committed
-T-shirt_fbx_thin/
+# Comparison videos: never committed
 compare/

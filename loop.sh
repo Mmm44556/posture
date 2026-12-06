@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 反覆呼叫 Claude Code，每輪做 PLAN.md 中的一個任務，直到輸出 LOOP_DONE。
+# 反覆呼叫 Claude Code，每輪做 docs/PLAN.md 中的一個任務，直到輸出 LOOP_DONE。
 set -u
+cd "$(dirname "$0")"
 mkdir -p reports
 MAX_ITER="${MAX_ITER:-200}"
 for i in $(seq 1 "$MAX_ITER"); do
