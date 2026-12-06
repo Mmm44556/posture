@@ -25,7 +25,7 @@
 - 做什麼：bench 工具隨 tryon 移除了。新寫 `tracker/tools/bench.py`：用影片或 `fixtures/rendered` 跑 `run_stream`（不送 UDP 也可以，用假的 sender），記錄每幀各階段耗時（讀來源、姿態、分割、retarget、placement、體型貼合、寫 ring、送封包），輸出 p50/p95 到 `reports/bench.json`。根目錄 `make bench` 呼叫它。
 - 驗收：有測試確認輸出格式與階段名稱；`[M4]` 在 PROGRESS 記錄 1080p 影片的數字，和 SPEC §1 的預算比較。
 
-### [ ] T-105 tracker 每幀在 33 ms 內
+### [x] T-105 tracker 每幀在 33 ms 內
 - deps：T-101
 - 做什麼：T-101 量到 total p50 36 ms、p95 41 ms（1080×1920，Unity 同時開著）。先在關掉 Unity 的狀態重量。如果還是超過預算，先處理模型以外的部分：
   - `mask`（5.7 ms）：遮罩在分割工作解析度羽化，或只在遮罩的範圍內算，再放大。

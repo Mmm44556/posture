@@ -38,13 +38,15 @@ OCCLUDER_CLASSES = (HAIR, FACE_SKIN, BODY_SKIN)  # the only channels the hot pat
 
 def occluder_alpha(mask: np.ndarray, feather_px: float = 4.0) -> np.ndarray:
     """Occluder mask (H,W) float [0,1] -> uint8 alpha for the frame ring (D-19, M5), feathered
-    with a Gaussian of sigma ``feather_px / 2`` (same feather as the Python compositor)."""
-    a = np.clip(mask, 0.0, 1.0)
+    with a Gaussian of sigma ``feather_px / 2`` (same feather as the Python compositor).
+    OpenCV throughout (T-105: 4.6 -> 1.6 ms at 1080x1920); rounds to nearest."""
+    lo, hi, _, _ = cv2.minMaxLoc(mask)
+    a = mask if 0.0 <= lo and hi <= 1.0 else np.clip(mask, 0.0, 1.0)  # assemble() already clips
     if feather_px > 0:
         sigma = feather_px / 2
         k = int(2 * np.ceil(3 * sigma) + 1)
         a = cv2.GaussianBlur(a, (k, k), sigma, borderType=cv2.BORDER_REPLICATE)
-    return (a * 255.0 + 0.5).astype(np.uint8)
+    return cv2.convertScaleAbs(a, alpha=255.0)  # [0,1] in: no negatives, saturates at 255
 
 
 def read_model_labels(model: str | Path) -> list[str]:

@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import cv2
 import numpy as np
 
 from arm.config import Config
@@ -39,6 +40,13 @@ STAGES = ("read", "pose", "segment", "vision", "mask", "widths", "bodyfit", "fil
 
 
 FrameCallback = Callable[[dict[str, float]], None]
+
+
+def person_clothes_labels(background: np.ndarray, clothes: np.ndarray) -> np.ndarray:
+    """Label plane (h,w,2) uint8 for the ring: person = 1 - background, clothes; x255, rounded
+    to nearest and saturated (``background``/``clothes``: (h,w) float32 probabilities in [0,1])."""
+    return cv2.merge([cv2.convertScaleAbs(background, alpha=-255.0, beta=255.0),
+                      cv2.convertScaleAbs(clothes, alpha=255.0)])  # fmt: skip
 
 
 def camera_intrinsics(cfg: Config, width: int, height: int) -> CameraIntrinsics:
@@ -198,8 +206,7 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                 t = time.perf_counter()
                 alpha = occluder_alpha(occ, cfg.bridge.mask_feather_px)
                 if ring is not None and ring.labels is not None:  # person, clothes (D-26)
-                    labels = np.stack([1.0 - probs[BACKGROUND], probs[CLOTHES]], -1)
-                    labels = np.clip(labels * 255.0 + 0.5, 0, 255).astype(np.uint8)
+                    labels = person_clothes_labels(probs[BACKGROUND], probs[CLOTHES])
                 t = _lap(tm, "mask", t)
             else:
                 lm = pose.process(rgb, ts, fid)

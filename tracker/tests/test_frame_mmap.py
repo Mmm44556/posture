@@ -17,6 +17,7 @@ from arm.core.frame_mmap import (
     FrameMmapWriter,
     file_bytes,
 )
+from arm.core.segment import occluder_alpha
 
 W, H = 16, 8
 
@@ -111,8 +112,6 @@ def test_reader_in_another_process(tmp_path):
 
 
 def test_occluder_alpha_feathers_and_quantises():
-    from arm.core.segment import occluder_alpha
-
     m = np.zeros((40, 40), np.float32)
     m[10:30, 10:30] = 1.0
     hard = occluder_alpha(m, feather_px=0)
@@ -144,3 +143,46 @@ def test_label_plane_roundtrip_and_flag(tmp_path):
         w.write(3, 30.0, rgb, None, np.zeros((2, 2, 2), np.uint8))
     plain = FrameMmapWriter(tmp_path / "plain", 16, 8, 3)  # no plane: header says 0 x 0
     assert (FrameMmapReader(tmp_path / "plain").label_w, plain.labels) == (0, None)
+
+
+def _old_occluder_alpha(mask, feather_px=4.0):
+    """The numpy version before T-105 (reference)."""
+    import cv2
+
+    a = np.clip(mask, 0.0, 1.0)
+    sigma = feather_px / 2
+    k = int(2 * np.ceil(3 * sigma) + 1)
+    a = cv2.GaussianBlur(a, (k, k), sigma, borderType=cv2.BORDER_REPLICATE)
+    return (a * 255.0 + 0.5).astype(np.uint8)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.7])  # 1.7: values above 1 are clipped first
+def test_occluder_alpha_matches_the_numpy_reference(scale):
+    rng = np.random.default_rng(3)
+    m = (rng.random((96, 64)) * scale).astype(np.float32)
+    m[rng.random(m.shape) < 0.5] = 0.0
+    m[0, 0] = -0.2  # negative input is clipped too
+    got = occluder_alpha(m).astype(int)
+    assert np.abs(got - _old_occluder_alpha(m)).max() <= 1  # rounding of exact halves only
+    assert occluder_alpha(m, 0.0).max() == 255 and occluder_alpha(m, 0.0)[0, 0] == 0
+
+
+@pytest.mark.parametrize("with_mask", [False, True])
+def test_ring_pixels_match_the_strided_reference(tmp_path, with_mask):
+    """T-105: the single-pass interleave writes exactly what px[..., :3] = rgb; px[..., 3] = a
+    did, also for a non-contiguous RGB view (BGR reversed)."""
+    rng = np.random.default_rng(4)
+    bgr = rng.integers(0, 256, (6, 10, 3), np.uint8)
+    rgb = bgr[..., ::-1]  # a view with negative stride
+    mask = rng.integers(0, 256, (6, 10), np.uint8) if with_mask else None
+    w = FrameMmapWriter(tmp_path / "r.ring", 10, 6, 2)
+    try:
+        w.write(7, 1.0, rgb, mask)
+        _, _, px, flags = FrameMmapReader(tmp_path / "r.ring").read()
+    finally:
+        w.close()
+    want = np.empty((6, 10, 4), np.uint8)
+    want[..., :3] = rgb
+    want[..., 3] = 255 if mask is None else mask
+    np.testing.assert_array_equal(px, want)
+    assert flags == (FLAG_MASK if with_mask else 0)

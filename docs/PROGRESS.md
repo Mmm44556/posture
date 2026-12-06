@@ -28,6 +28,30 @@
 
 ---
 
+## 2026-12-06  T-105 tracker 每幀在 33 ms 內  [x]
+- 做了什麼（輸出都和改之前一樣，只換實作）：
+  - `ring`：`px[..., :3] = rgb; px[..., 3] = mask` 兩次跨步寫入，改成一次 `cv2.mixChannels`（沒有遮罩時用 `cvtColor RGB2RGBA`）。寫出的位元組完全相同，Python 測試重新產生的協定 fixture 也一致。
+  - `mask`：`occluder_alpha` 從 numpy 的 clip / ×255 / astype 改成 OpenCV（`minMaxLoc`、`GaussianBlur`、`convertScaleAbs`）。和舊算法比最多差 1/255（只有剛好 .5 的值，四捨五入方式不同）；bench 影片上完全相同。
+  - label 平面：`person_clothes_labels` 改用 `convertScaleAbs` + `merge`，同樣最多差 1/255。
+  - 測試：舊算法當參考的對照測試（遮罩、ring 像素含非連續的 RGB view、label）。
+- 量測數字（M4，`make bench`，1080×1920，570 幀，model full）：
+
+  | 階段 | 改前 p50 / p95 | 改後 p50 / p95 |
+  |---|---|---|
+  | mask | 5.6 / 6.8 | 2.6 / 3.8 |
+  | ring | 5.7 / 5.9 | 1.4 / 1.4 |
+  | **total** | **35.8 / 40.6** | **27.6 / 32.6** |
+
+  連續 4 次的 total p95：32.1、32.4、32.3、32.6 ms，都在 33 ms 內。p50 有約 5 ms 餘裕。
+- 試過、沒採用：
+  - 分割前先把畫面縮到工作解析度：反而變慢（13.4 vs 8.9 ms），機率最多差 0.71。
+  - pose 改 lite 模型：total 沒變快，因為瓶頸是跑分割模型的那些幀。
+  - `assemble` 的 clip 改 `THRESH_TRUNC`：結果相同但只省 0.1 ms，沒必要。
+- 問題與處理：量測時 Unity Editor 的程序其實還在（視窗關了但程序沒結束，閒置）。完全結束後數字只會更好。
+- 下一輪注意事項：
+  - 剩下的 p95 幾乎都是分割模型本身（MediaPipe 推論 17.6 ms，它內部產生全解析度的 6 張遮罩），和 pose 同時跑。分割每 2 幀跑一次，所以那些幀是 p95。
+  - 要更多餘裕需要改行為（分割每 3 幀跑一次，或降低相機解析度）。**使用者決定不再優化**（2026-12-06：「優化的部分可以不用做了」），不要再開這類任務。
+
 ## 2026-12-06  T-101 tracker 效能量測  [x]
 - 做了什麼：
   - `run_stream` 新增 `on_frame` 回呼，`PoseSolver.timings` 記錄 solver 內部各段；階段名稱在 `stream.STAGES`。

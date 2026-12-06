@@ -42,6 +42,7 @@ import os
 import struct
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 MAGIC = b"ARMRING\0"
@@ -128,9 +129,12 @@ class FrameMmapWriter:
         gen = self._u64(base)
         g = self._gen[i] + 1  # odd: being written
         gen[0] = g
-        px = self.pixels(i)
-        px[..., :3] = rgb
-        px[..., 3] = 255 if mask is None else mask
+        px = self.pixels(i)  # one interleaving pass instead of strided numpy writes (T-105)
+        if mask is None:
+            cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2RGBA, dst=px)
+        else:
+            cv2.mixChannels([np.ascontiguousarray(rgb), np.ascontiguousarray(mask)], [px],
+                            [0, 0, 1, 1, 2, 2, 3, 3])  # fmt: skip
         self.mm[base + 8 : base + 16].view("<i8")[0] = seq
         self.mm[base + 16 : base + 24].view("<f8")[0] = timestamp_ms / 1000.0
         flags = 0 if mask is None else FLAG_MASK

@@ -153,3 +153,17 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
         assert -6 < P[r.idx("pelvis"), 2] < -1  # in front of the camera
         up = {s: P[r.idx(f"hand_{s}"), 1] > P[r.idx(f"upperarm_{s}"), 1] for s in "lr"}
         assert up == {"l": name == "raise_l", "r": name == "raise_r"}, name
+
+
+def test_label_plane_matches_the_numpy_reference():
+    """T-105: the OpenCV label plane equals the former numpy formula within rounding."""
+    from arm.service.stream import person_clothes_labels
+
+    rng = np.random.default_rng(5)
+    bg, cl = (rng.random((9, 7)).astype(np.float32) for _ in range(2))
+    bg[0, 0], cl[0, 0] = 1.0, 0.0
+    old = np.stack([1.0 - bg, cl], -1)
+    old = np.clip(old * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    got = person_clothes_labels(bg, cl)
+    assert got.shape == (9, 7, 2) and got.dtype == np.uint8
+    assert np.abs(got.astype(int) - old).max() <= 1 and tuple(got[0, 0]) == (0, 0)
