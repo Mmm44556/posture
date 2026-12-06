@@ -20,6 +20,8 @@ left side at +X, metres, quaternions ``[w, x, y, z]``):
   whether the person faces the camera (hands only count then), and a standing-guidance code
   for the UNMIRRORED view (``""`` = fine; a mirrored display swaps ``move_left`` and
   ``move_right``).
+- ``lm2d`` (optional, D-25): the raw 2D landmarks for the front end's tracking overlay, flat
+  ``[x, y, visibility] * 33`` (MediaPipe order, normalised UNMIRRORED image coordinates).
 
 The front end (Unity + glTFast) converts once on receipt; glTFast imports glTF by negating X,
 so a point ``(x, y, z)`` becomes ``(-x, y, z)`` and a rotation ``[w, x, y, z]`` becomes Unity's
@@ -61,6 +63,7 @@ class PosePacket:
     hands: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (2H,) unmirrored x,y
     facing: bool = False
     hint: str = ""
+    lm2d: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (33*3,) x,y,visibility
 
     def to_dict(self) -> dict:
         r = lambda a: np.round(np.asarray(a, np.float64).ravel(), _DECIMALS).tolist()  # noqa: E731
@@ -72,6 +75,7 @@ class PosePacket:
             "root_q": r(self.root_q) if self.person else [], "cam": r(self.cam),
             "light": r(self.light), "hands": r(self.hands), "facing": bool(self.facing),
             "hint": str(self.hint),
+            "lm2d": np.round(np.asarray(self.lm2d, np.float64).ravel(), 4).tolist(),
         }  # fmt: skip
 
     def encode(self) -> bytes:
@@ -94,7 +98,7 @@ class PosePacket:
                    np.asarray(d["cam"], np.float64),
                    np.asarray(d.get("light", []), np.float64),
                    np.asarray(d.get("hands", []), np.float64), bool(d.get("facing", False)),
-                   str(d.get("hint", "")))  # fmt: skip
+                   str(d.get("hint", "")), np.asarray(d.get("lm2d", []), np.float64))  # fmt: skip
 
 
 def make_packet(seq: int, timestamp_ms: float, names: list[str], rotations: np.ndarray | None,

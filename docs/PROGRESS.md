@@ -49,6 +49,35 @@
 
 ---
 
+## 2026-12-06  Unity 前端：新版衣櫃、2D landmark 疊圖、手影修正、新 UI（D-25）  [x]
+- 做了什麼：
+  - Python：封包加可選欄位 `lm2d`（33 × [x, y, visibility]），重新產生 Unity fixture。
+  - Unity：新素材（15 套服裝 + 2 個配件檔）匯入成 Humanoid，材質與貼圖已設定。舊的 CC0 衣服、縮圖、`avatar.fbx`、`OutfitMenu`、`Wardrobe`、`OutfitBinder` 都移除。
+  - 新增：`Dressing`（分槽）、`DressingRoom`（單一骨架換裝、遮擋體、配件）、`MirrorUI`（新 UI、P 鍵 2D landmark 疊圖、左下角按鍵說明）、`DepthOnly` 的 `_Inset`。
+  - `AvatarDriver` 加 `matchHeight`（依身高等比例縮放）。
+- 量測數字：
+  - Unity EditMode 28/28 通過。新增 `DressingTests` 10 項：分槽、m05 上下分開換、遮擋體不含手、性別與配件、衣服跟著骨架、停用的 host 在 Build 時就做 rest 對齊和身高縮放。
+  - Play + bench 影片：
+    - m05：上下分開，短褲下露出影片裡的人。
+    - m07：紮進褲子的 T 恤，層次正確。
+    - f07：緊身衣。
+  - 遮擋體三角形數：m05 15482、m07 9148、f07 12192。
+  - 身高縮放比例：f01 1.080、m01 0.991。
+  - 2D 疊圖與 host 骨架投影對齊。Console 沒有錯誤或警告。
+- 問題與處理：
+  - **黑色手影**：身體遮擋體的手在衣服上切出手形的洞。遮擋體已拿掉手部三角形；真的手由前景遮罩處理。
+  - 女性 host 切換後手臂不跟：rest 對齊延後到第一次啟用才做，改成在 Build 時做。
+  - 女性角色比 CC0 骨架矮：帽子和眼鏡落在下巴、手套在前臂。改成依身高縮放。
+- 已知問題（素材）：
+  - f05 毛衣下襬有褲頭透出的小黑點。
+  - 名稱含 suit 的是一整件 mesh，不能拆上下。
+  - 配件只貼合預設體型。
+  - f03（長裙）、f05 需要之後的布料模擬。
+  - 只縮放身高；肩寬差異沒處理，所以 bench 影片裡的男性穿女裝時，兩側會露出原本的衣服。
+- 下一輪注意事項：
+  - `[HUMAN]` 用真相機確認：手在身體前方時不再有黑色手影；P 鍵疊圖；停留選單；f07 的穿模程度。
+  - 新 FBX 共約 210 MB。這台機器沒有安裝 git-lfs，commit 前要決定是否改用 LFS。
+
 ## 2026-12-06  Unity 前端：手勢選單、站位引導、HUD（T-62，D-24）  [x]
 - 做了什麼：
   - Python：封包加 `hands`、`facing`、`hint`（在 `PoseSolver` 裡用未平滑的 landmark 算）。`tools/export_unity_fixture.py` 多產生 `gesture_fixture.json`，並有過期檢查。

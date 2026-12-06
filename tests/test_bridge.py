@@ -252,3 +252,15 @@ def test_unity_gesture_fixture_up_to_date():
         "bottom_a",
         "top_b",
     ]
+
+
+def test_lm2d_roundtrip_and_optional():
+    """D-25: the 2D landmarks (x, y, visibility per point) travel in the packet, optional."""
+    p = make_packet(5, 100.0, ["a"], np.array([[1.0, 0, 0, 0]]), np.eye(4), np.zeros(6))
+    p.lm2d = np.linspace(0, 1, 99)
+    q = PosePacket.decode(p.encode())
+    np.testing.assert_allclose(q.lm2d, p.lm2d, atol=1e-4)
+    assert len(p.encode()) < MAX_DATAGRAM
+    d = p.to_dict()
+    del d["lm2d"]
+    assert PosePacket.decode(json.dumps(d).encode()).lm2d.shape == (0,)

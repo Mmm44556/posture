@@ -123,6 +123,7 @@ def test_stream_rendered_fixtures_end_to_end(tmp_path):
         assert p.light.shape == (4,) and p.light[:3].max() == pytest.approx(1.0, abs=1e-6)  # D-23
         assert 0.4 <= p.light[3] <= 1.8
         assert p.facing and len(p.hands) == 4  # both hands visible, facing the mirror (D-24)
+        assert p.lm2d.shape == (99,) and 0 <= p.lm2d[0::3].min() and p.lm2d[0::3].max() <= 1  # D-25
         P = r.joint_positions(p.rot, root=_root(p))  # renderer camera space, Y up
         assert -6 < P[r.idx("pelvis"), 2] < -1  # in front of the camera
         up = {s: P[r.idx(f"hand_{s}"), 1] > P[r.idx(f"upperarm_{s}"), 1] for s in "lr"}

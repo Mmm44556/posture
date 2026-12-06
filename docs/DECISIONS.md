@@ -155,6 +155,46 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
   - CC0 衣服在 Unity 沒有布料，也沒有疊穿推出：外套套在帽 T 外面可能穿模。
   - 衣服縮圖是複製進 Unity 的 `reports/thumbnails`（T-63 產物）。
 
+## D-25 新版衣櫃：單一骨架換裝、身體遮擋體、配件、新 UI（2026-12-06）
+- **素材換新**：`armirror-avatar/out/` 的 15 套服裝（`outfits/*.fbx`）與 2 個配件檔（`accessories/acc_male.fbx`、`acc_female.fbx`）取代 Unity 裡舊的 CC0 衣服（`Models/Garments`、縮圖）和 D-21 的 `avatar.fbx`。
+  - 那個資料夾不改；要重新生成就在那裡跑 `python3 make_wardrobe.py`。
+  - FBX 匯入成 Humanoid。同性別的骨架與靜止姿勢逐點相同（實測 bind pose 差 0）。
+  - `CopyFromOther` 會因為根節點名稱不同而失敗。改成每個檔各自 `CreateFromThisModel`：humanDescription 從 m01（男）或 f01（女）複製，只把骨架根節點名稱和內部的 `parentName` 換成該檔的名字。
+  - 材質抽成 `.mat`（URP Lit）。貼圖對應從 `.glb` 的 JSON 解析（`Assets/Characters/material_textures.json`）。
+- **每個性別一副骨架（host）**：場景裡 m01、f01 各一個實例，各帶一個 `AvatarDriver`（D-21），一次只啟用一個。
+  - `DressingRoom` 在啟動時實例化全部 15 套，把每個 SMR 依骨頭名稱重綁到 host 的骨架上，刪掉檔案自己的骨架。
+  - 衣服以（性別, 物件名）去重。依名稱分槽：上衣、下身、連身（suit/dress/overall）、鞋子（`Dressing.SlotOf`）。
+  - 穿連身會清掉上衣和下身；穿上衣或下身會清掉連身，另一半自動補上。
+- **兩個 host 在 Build 時就做 rest 對齊**：女性 host 一開始是停用的，`Awake` 要等第一次切性別才會跑，那時 CC0 骨架已經擺著即時姿勢，對齊會算錯（Play 時看到手臂垂下不跟）。
+- **AvatarDriver 依身高等比例縮放角色**（`matchHeight`，預設開）：比例 = CC0 骨架與角色各自「頭到兩腳中點」的高度比。
+  - CC0 骨架是 Python 追蹤用的尺寸；不縮放的話，較矮的角色（f01，比例 1.08）頭、手和配件會落在人的下方。
+  - m01 的比例是 0.99。
+  - 只縮放高度比例，肩寬等體型差異不處理（之後如有需要再做體型）。
+- **身體遮擋體**：每套衣服的檔案裡都有 body，而 body 是被衣服遮住的部分刪掉後留下的。
+  - 遮擋體只保留「所有穿著件的 body 都還留著」的三角形（以 bind pose 三角形重心在 0.5 mm 格子上當 key 取交集）。
+  - 再去掉手部權重為主的三角形，畫成只寫深度（`ArmMirror/DepthOnly`）。
+  - 頂點沿法線往內縮 `_Inset` = 4 mm，緩解緊身衣（f07）和身體的 z-fighting。
+- **黑色手影的原因與修正**：舊版的身體遮擋體包含手。手在身體前方時，追蹤誤差會讓遮擋體的手在衣服上切出手形的洞，露出使用者自己的深色衣服。
+  - 真的手本來就由相機前景遮罩（M5，頭髮 + 臉 + 手）處理，所以遮擋體不需要手。
+- **配件**：重綁到同一個 host，材質複製一份並設 renderQueue 4001，畫在相機前景層（4000）之後。
+  - 不這樣做，戴在臉上的眼鏡會被臉部前景遮罩蓋掉。
+  - 模式循環：無 → 飾品（項鍊、手錶、手環、戒指、耳環）→ 眼鏡 → 帽子 → 手套 → 全部。
+- **2D landmark 疊圖**：封包加可選欄位 `lm2d`（33 × [x, y, visibility]，未鏡像的正規化畫面座標，4 位小數）。Unity 的 P 鍵切換：
+  - MediaPipe 的點與骨架線：藍色，visibility < 0.5 時紅色；
+  - host 骨架投影：橙色。
+  - 協定版本仍是 1。
+- **新 UI（`MirrorUI`，取代 D-24 的 `OutfitMenu`、`Wardrobe`）**：
+  - 頂部顯示造型名稱和這套的測試重點（`wardrobe_index.json` 的 `test`）。
+  - 左欄是造型縮圖（每頁 4 個，上下翻頁）。
+  - 右欄是性別、上衣、下身、鞋子、配件，每格顯示目前的值。
+  - 全部用 `DwellSelector` 停留觸發，手部游標沿用 D-24。
+  - 左下角一直顯示白色按鍵說明。
+- **新按鍵（取代 D-24 / SPEC 4.14 在 Unity 端的按鍵）**：←/→ 造型、T 上衣、B 下身、S 鞋、G 性別、A 配件、P 姿態疊圖、H HUD、M 鏡像、X 遮擋、L 光線、F 全螢幕、Q 離開。
+- **限制**：
+  - 這些衣服沒有布料模擬（f03、f05 留給之後）。
+  - suit 是一整件 mesh，不能拆上下。
+  - 配件只貼合預設體型。
+
 ---
 
 ## 依賴授權表
@@ -239,3 +279,5 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 | garments/* | internal（作者 blender-mcp） | 商用前需確認貼圖來源 |
 | MakeHuman system assets（`avatar.fbx` 的人體、衣服、鞋、眼睛、貼圖） | CC0 | 官方說明 system assets 為 CC0：https://static.makehumancommunity.org/about/license.html 、https://static.makehumancommunity.org/assets/assetpacks/index.html 。下載的 zip 裡沒有 LICENSE 檔，素材檔頭也沒寫授權。社群的部分眼睛材質包是 CC-BY，**未使用**。測試用素材，之後會換掉 |
 | MPFB（MakeHuman Blender 外掛） | GPLv3 | 只是生成工具，在 `armirror-avatar/` 裡由 Blender 執行。GPL 不涵蓋它產生的輸出，也不進 runtime 或任何發佈物 |
+| MakeHuman asset packs（`armirror-avatar/` 的 15 套服裝與配件用到的：system_assets、shirts01、pants01、skirts01、dress01、glasses01、hats01、gloves01） | CC0 | 各 pack 頁面標示 CC0（https://static.makehumancommunity.org/assets/assetpacks/index.html），zip 在 `armirror-avatar/downloads/`。D-25 起取代舊的 CC0 衣服和 `avatar.fbx` |
+| `ACC_*` 配件（項鍊、手錶、手環、戒指、耳環） | 自有 | `armirror-avatar/` 的生成腳本以程式建模，無第三方素材 |

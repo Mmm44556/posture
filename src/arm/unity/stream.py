@@ -65,6 +65,7 @@ class PoseSolver:
         pkt.hands = np.concatenate(pts) if pts else np.zeros(0)
         pkt.facing = facing_camera(raw)
         pkt.hint = standing_hint(raw, mirror=False) or ""
+        pkt.lm2d = np.column_stack([raw.image[:, :2], raw.visibility]).ravel()  # overlay (D-25)
         return pkt
 
 
