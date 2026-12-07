@@ -14,8 +14,8 @@ namespace ArmMirror.FaceTracking
     public class FaceTrackingView : MonoBehaviour
     {
         public FaceReceiver face;
-        [Tooltip("Must match Python's bridge.ring_path.")]
-        public string ringPath = "/tmp/armirror.ring";
+        [Tooltip("Empty or /tmp/armirror.ring uses the platform default (macOS: that path; Windows: %LOCALAPPDATA%\\armirror\\armirror.ring). Any other path must match bridge.ring_path.")]
+        public string ringPath = RingPaths.MacDefault;
         public bool mirror = true;
         public bool showStatus = true;
         [Tooltip("Hide the points when no face packet arrived for this long (seconds).")]
@@ -112,7 +112,7 @@ namespace ArmMirror.FaceTracking
             {
                 if (Time.unscaledTime < _nextOpen) return;
                 _nextOpen = Time.unscaledTime + 1f;
-                _ring = FrameRingReader.TryOpen(ringPath);
+                _ring = FrameRingReader.TryOpen(RingPaths.Resolve(ringPath));
                 if (_ring == null) return;
             }
             if (_tex == null || _tex.width != _ring.Width || _tex.height != _ring.Height)
@@ -162,7 +162,7 @@ namespace ArmMirror.FaceTracking
             }
             _status.enabled = showStatus;
             if (!showStatus) return;
-            string ring = _ring == null ? "waiting for tracker (ring " + ringPath + ")"
+            string ring = _ring == null ? "waiting for tracker (ring " + RingPaths.Resolve(ringPath) + ")"
                                         : $"camera {_ring.Width}x{_ring.Height}  {_fps:F0} fps";
             string f = face == null ? "no FaceReceiver"
                 : face.PacketsReceived == 0 ? $"no face packets on port {face.port} (tracker needs --face)"

@@ -202,6 +202,8 @@ def run_stream(cfg: Config, source: str, *, loop: bool = False, realtime: bool =
                         lab = (lw, lh)
                     ring = FrameMmapWriter(cfg.bridge.ring_path, rgb.shape[1], rgb.shape[0],
                                            cfg.bridge.ring_slots, lab)  # fmt: skip
+                    if not quiet:
+                        print(f"[arm-tracker] ring {ring.path}", file=sys.stderr, flush=True)
                 t = time.perf_counter()  # setup is not a stage
             alpha = labels = None
             if seg is not None:

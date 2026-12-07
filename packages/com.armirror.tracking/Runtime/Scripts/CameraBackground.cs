@@ -22,7 +22,8 @@ namespace ArmMirror
     [DefaultExecutionOrder(100)]  // after PoseApplier.LateUpdate
     public class CameraBackground : MonoBehaviour
     {
-        public string ringPath = "/tmp/armirror.ring";
+        [Tooltip("Empty or /tmp/armirror.ring uses the platform default (macOS: that path; Windows: %LOCALAPPDATA%\\armirror\\armirror.ring). Any other path must match bridge.ring_path.")]
+        public string ringPath = RingPaths.MacDefault;
         public PoseApplier applier;
         public Camera targetCamera;
         public Shader shader;
@@ -125,7 +126,7 @@ namespace ArmMirror
             {
                 if (Time.unscaledTime < _nextOpen) return;
                 _nextOpen = Time.unscaledTime + 1f;
-                _ring = FrameRingReader.TryOpen(ringPath);
+                _ring = FrameRingReader.TryOpen(RingPaths.Resolve(ringPath));
                 if (_ring == null) return;
                 Debug.Log($"[CameraBackground] ring {_ring.Width}x{_ring.Height}, {_ring.Slots} slots");
             }

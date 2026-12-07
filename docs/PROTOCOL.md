@@ -3,7 +3,7 @@
 `tracker` 每一幀送出兩樣東西，都只在本機：
 
 1. **姿勢封包**：一個 UDP datagram（JSON），送到 `bridge.host:bridge.port`（預設 `127.0.0.1:50555`）。
-2. **畫面 ring**：一個檔案型 mmap（預設 `/tmp/armirror.ring`，權限 0600），存相機畫面、遮擋遮罩和 label。
+2. **畫面 ring**：一個檔案型 mmap，存相機畫面、遮擋遮罩和 label。預設路徑 macOS 是 `/tmp/armirror.ring`（權限 0600），Windows 是 `%LOCALAPPDATA%\armirror\armirror.ring`（使用者目錄；Windows 沒有 Unix 權限位）。Unity 看到空字串或 macOS 那條預設路徑時，會換成自己平台的預設。自訂路徑時，`bridge.ring_path` 和 Unity 的 `ringPath` 要填同一個檔（D-29）。
 3. **臉部封包**（只有 `--face` 時，D-28）：另一個 UDP datagram，送到 `bridge.face_port`（預設 `127.0.0.1:50556`），見 §5。
 
 同一幀的兩者用 `seq` 對應。tracker **先寫畫面、再送封包**，所以 app 收到封包時，對應的畫面已經在 ring 裡。tracker 不等 app：送不出去就丟，ring 只保留最新幾格。

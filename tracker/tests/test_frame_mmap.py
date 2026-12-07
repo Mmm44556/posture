@@ -4,18 +4,23 @@ import os
 import stat
 import subprocess
 import sys
+import tempfile
 
 import numpy as np
 import pytest
 
+from arm.config import BridgeConfig
 from arm.core.frame_mmap import (
     FLAG_LABELS,
     FLAG_MASK,
     HEADER_BYTES,
+    MAC_RING_PATH,
     SLOT_HEADER_BYTES,
     FrameMmapReader,
     FrameMmapWriter,
+    default_ring_path,
     file_bytes,
+    ring_path_for,
 )
 from arm.core.segment import occluder_alpha
 
@@ -92,7 +97,8 @@ def test_reopen_with_other_size_and_private_permissions(tmp_path):
     assert FrameMmapReader(p).read() is None
     w.write(0, 0.0, np.zeros((H, 2 * W, 3), np.uint8))
     assert FrameMmapReader(p).width == 2 * W
-    assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
+    if os.name != "nt":  # Windows os.open ignores the Unix mode (D-29)
+        assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
     with pytest.raises(ValueError):
         w.write(1, 0.0, _frame(0))  # wrong size
 
@@ -186,3 +192,28 @@ def test_ring_pixels_match_the_strided_reference(tmp_path, with_mask):
     want[..., 3] = 255 if mask is None else mask
     np.testing.assert_array_equal(px, want)
     assert flags == (FLAG_MASK if with_mask else 0)
+
+
+def test_writer_creates_missing_parent(tmp_path):
+    p = tmp_path / "nested" / "armirror.ring"
+    w = FrameMmapWriter(p, W, H, slots=2)
+    try:
+        w.write(1, 0.0, _frame(0))
+        assert FrameMmapReader(p).read()[0] == 1
+    finally:
+        w.close()
+
+
+def test_ring_path_keeps_tmp_except_on_windows():
+    assert ring_path_for("posix") == MAC_RING_PATH
+    assert ring_path_for("nt", r"C:\Users\a\AppData\Local", r"C:\Temp") == (
+        r"C:\Users\a\AppData\Local\armirror\armirror.ring"
+    )
+    assert ring_path_for("nt", "", r"C:\Temp") == r"C:\Temp\armirror\armirror.ring"
+    assert ring_path_for("nt", None, None) == r".\armirror\armirror.ring"
+    assert default_ring_path() == ring_path_for(
+        os.name, os.environ.get("LOCALAPPDATA"), tempfile.gettempdir()
+    )
+    assert BridgeConfig().ring_path == default_ring_path()
+    if os.name != "nt":
+        assert default_ring_path() == MAC_RING_PATH

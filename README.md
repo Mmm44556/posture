@@ -12,7 +12,7 @@
 | `docs/` | 規格、協定、決策、計畫、進度 |
 
 ## 需要
-- macOS（Apple Silicon），Python 由 [uv](https://docs.astral.sh/uv/) 管理（3.11 會自動安裝）
+- macOS（Apple Silicon）或 64-bit Windows。Python 由 [uv](https://docs.astral.sh/uv/) 管理（3.11 會自動安裝）
 - [Git LFS](https://git-lfs.com/)：`apps/dressing` 的角色模型與貼圖放在 LFS
 - Unity Hub + Unity 6000.6.12f1
 
@@ -33,14 +33,16 @@ uv run arm-tracker stream --source webcam         # 或影片檔、圖片資料�
 ```
 然後用 Unity Hub 加入並打開 `apps/dressing`（Unity 6000.6.12f1）。第一次打開要匯入一陣子，而且會開空白場景：到 Project 視窗開 `Assets/Scenes/ArmMirror`，按 Play。一次只開一個 app。
 
-如果 repo 放在 macOS 會同步的資料夾（例如 iCloud 的 Desktop），`.venv` 裡的 `.pth` 可能被標成隱藏，造成 `No module named 'arm'`。把 venv 放到別處再連結回來：
+畫面 ring 的預設路徑：macOS 是 `/tmp/armirror.ring`，Windows 是 `%LOCALAPPDATA%\armirror\armirror.ring`。tracker 和 Unity 會對上同一個檔。要換路徑時，`--set bridge.ring_path=...` 和 Unity 的 `ringPath` 填同一個檔案。
+
+如果 repo 放在 macOS 會同步的資料夾（例如 iCloud 的 Desktop），`.venv` 裡的 `.pth` 可能被標成隱藏，造成 `No module named 'arm'`。把 venv 放到別處再連結回來（Windows 不用做這步）：
 ```sh
 cd tracker && rm -rf .venv && mkdir -p ~/.local/share/venvs/arm-tracker \
   && ln -s ~/.local/share/venvs/arm-tracker .venv && uv sync
 ```
 
 ## 開發
-- `make check`：tracker 的 lint、授權檢查、測試。
+- `make check`：tracker 的 lint、授權檢查、測試。Windows 沒有 make 時，在 `tracker/` 裡依序跑 `uv run ruff check .`、`uv run ruff format --check .`、`uv run python tools/check_licenses.py -q`、`uv run pytest -q`。
 - Unity 測試：在 app 裡開 Test Runner，EditMode 會一併跑共用套件的測試。
 - 用 Claude Code 跑 loop：`./loop.sh`（流程在 `docs/LOOP_PROMPT.md`，紀錄寫在 `reports/loop.log`）。
 

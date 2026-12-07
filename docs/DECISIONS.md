@@ -248,7 +248,7 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
   - `tracker/`：Python uv 專案（套件名 `arm-tracker`）。`arm.core`（相機、姿態、分割、濾波、retarget、placement、體型貼合、光線、手勢、站位、封包、ring）與 `arm.service`（CLI `arm-tracker stream`）。`assets/body/`（追蹤骨架 glb、joints、rom_poses）、`fixtures/`、`models/`、`tools/`、`tests/` 都在裡面。
   - `packages/com.armirror.tracking/`：Unity 套件（asmdef `ArmMirror.Tracking`，namespace `ArmMirror`）。接收端與共用顯示：`PosePacket`、`PoseReceiver`、`PoseConvert`、`PoseApplier`、`FrameRingReader`、`CameraBackground`、`CameraLight`、`MirrorDisplay`、`AvatarDriver`、`DwellSelector`，shader `CameraBackground`、`CameraForeground`、`DepthOnly`、`PlateUpdate`、`LeakFill`，以及追蹤骨架 `Runtime/Models/Body/tryon_body_v1.glb`。測試 `ArmMirror.Tracking.Tests`。
   - `apps/<name>/`：各自獨立的 Unity 專案，用 `Packages/manifest.json` 的 `"com.armirror.tracking": "file:../../../packages/com.armirror.tracking"` 引用套件，並列在 `testables`。目前 `apps/dressing`（原 `/Users/mark/Unity/Postrue tracking`，asmdef 改名 `ArmMirror.Dressing`），`apps/face_tracking`、`apps/avatar_tracking` 是空資料夾。
-- **一次只跑一個 app**：tracker 送到固定的 `127.0.0.1:50555` 與 `/tmp/armirror.ring`，同時開兩個 app 會搶同一個 port。
+- **一次只跑一個 app**：tracker 送到固定的 `127.0.0.1:50555` 與同一個 ring 檔（macOS 為 `/tmp/armirror.ring`，Windows 見 D-29），同時開兩個 app 會搶同一個 port。
 - **協定 fixture 的正本在套件裡**：`packages/com.armirror.tracking/Tests/Editor/Fixtures/`（`pose_roundtrip.json`、`ring_fixture.bytes`），由 `tracker/tools/export_protocol_fixtures.py` 產生，Python 測試檢查是否過期，Unity 測試直接讀。`apps/dressing` 的 `cloth_fixture.json`、`gesture_fixture.json` 是凍結的（產生它們的 Python `ClothSim` 與手勢 fixture 程式已隨 tryon 移除）。
 - **退役**：`arm.tryon`（Python 渲染、蒙皮、碰撞、布料、合成、視窗 App、拍照接口）、`core/bodyshape.py`、`core/shape_basis.py`、`core/monitor.py`、`core/shm.py`（行程間 ring 與 watchdog）、`assets/garments/`、`assets_meta/`、`body_shape_basis.json`、bench 與相關工具和測試。追蹤骨架改由新的 `core/rig_gltf.py` 讀取（只讀關節與 inverse bind matrix）。
 - **移除的依賴**：taichi、pygfx、wgpu、rendercanvas、trimesh、rtree。runtime 依賴剩 mediapipe、numpy、pygltflib、scipy（`check_licenses.py` 28 個套件全部可商用）。
@@ -261,6 +261,12 @@ A5（帽 T 穿外套的領口）的檢查用例外表 `layering.EXCEPTIONS` 排�
 - **另一個封包、另一個 port（50556）**：478 × 2 個座標放進姿勢封包會超過 8192 bytes；分開後姿勢封包格式完全不變，dressing 不受影響。`kind: "face"` 讓收錯 port 的封包被拒收。同一幀用 `seq` 對應。
 - **Unity**：`FacePacket`、`FaceReceiver` 放共用套件（avatar_tracking 之後也可能要臉）；畫面顯示與點的繪製放 `apps/face_tracking`。app 專案從 dressing 複製 ProjectSettings 和 URP 設定，套件只留需要的（沒有 Burst、AI 套件、glTFast 由共用套件帶入）。
 - **測試**：CC0 人體沒有五官、repo 裡沒有可用的真人臉部影像，所以實際偵測是 `[HUMAN]`（相機前看點是否貼在臉上）。自動測試涵蓋封包、串流接線（假的臉部模型）、模型載入、Unity 解析與座標對應。
+
+## D-29 Windows 與 macOS 共用畫面 ring 的預設路徑規則（2026-12-07）
+- macOS 維持 D-19 的 `/tmp/armirror.ring`，檔案模式 0600。
+- Windows 沒有 `/tmp`。預設改為 `%LOCALAPPDATA%\armirror\armirror.ring`，和 .NET `Environment.SpecialFolder.LocalApplicationData` 是同一個目錄。Writer 會建立父目錄。`os.open` 的 0600 在 Windows 無效，檔案放在該使用者目錄。
+- Unity 場景裡已經存的 `/tmp/armirror.ring`（或空字串）在開啟 ring 時換成該平台的預設，場景檔不用分平台。Inspector 裡其他路徑照用，而且必須和 `bridge.ring_path` 相同。
+- 沒有新增依賴。協定版本不變。
 
 ## 依賴授權表
 新增任何依賴前先確認授權可商用，記在這裡。Python runtime 的完整明細由 `cd tracker && uv run python tools/check_licenses.py --markdown` 產生。

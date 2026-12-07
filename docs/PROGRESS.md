@@ -25,6 +25,15 @@
 
 ---
 
+## 2026-12-07  Windows 也能接上同一套串流（D-29）  [x]
+- 做了什麼：
+  - 畫面 ring 預設路徑：macOS 維持 `/tmp/armirror.ring`；Windows 用 `%LOCALAPPDATA%\armirror\armirror.ring`。Writer 會建父目錄。
+  - Unity 場景裡存的 `/tmp/armirror.ring` 在開啟時換成該平台預設（`RingPaths`）。`CameraBackground` 與 `FaceTrackingView` 都走這條。
+  - 權限測試的 `0600` 只在非 Windows 上檢查。
+- 量測數字：`make check` 206 個測試通過。開著的 dressing Editor 已編譯新腳本，Play 仍讀到 `/tmp` 的 ring（1024×768）。`RingPathTests` 還沒在 Test Runner 裡跑。
+- 問題與處理：這台機器是 macOS，Windows 的真相機和 Unity Play 還沒跑過。
+- 下一輪注意事項：在 Windows 上 `uv sync`、`arm-tracker stream --source webcam`，確認 stderr 印出的 ring 路徑和 Unity 對得上。
+
 ## 2026-12-06  face_tracking 基礎架構（D-28）  [x]
 - 做了什麼：
   - tracker：`core/face.py`（MediaPipe FaceLandmarker、臉部封包），`--face` 時每幀送到 port 50556；`fetch_models.py` 加 `face_landmarker.task`（sha256 核對）；bench 多一個 `face` 階段。

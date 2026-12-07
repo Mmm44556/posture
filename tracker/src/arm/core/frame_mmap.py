@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import os
 import struct
+import tempfile
 from pathlib import Path
 
 import cv2
@@ -55,7 +56,30 @@ FLAG_LABELS = 2
 LABEL_CHANNELS = 2
 _PAGE = 4096
 _HDR = struct.Struct("<8sIIIIIIQQqII")  # up to writer_pid (offset 64)
-DEFAULT_PATH = "/tmp/armirror.ring"
+MAC_RING_PATH = "/tmp/armirror.ring"
+
+
+def ring_path_for(
+    system: str, local_app_data: str | None = None, temp_dir: str | None = None
+) -> str:
+    """Default ring file. macOS keeps ``/tmp/armirror.ring`` (D-19, mode 0600).
+
+    Windows has no ``/tmp``. The file is ``%LOCALAPPDATA%\\armirror\\armirror.ring``, the same
+    folder .NET's ``SpecialFolder.LocalApplicationData`` returns, so the tracker and Unity open
+    one path (D-29). ``local_app_data`` falls back to ``temp_dir``.
+    """
+    if system != "nt":
+        return MAC_RING_PATH
+    base = (local_app_data or temp_dir or ".").rstrip("\\/") or "."
+    return base + "\\armirror\\armirror.ring"
+
+
+def default_ring_path() -> str:
+    """Ring path for this process. Unity resolves the same way (``RingPaths``)."""
+    return ring_path_for(os.name, os.environ.get("LOCALAPPDATA"), tempfile.gettempdir())
+
+
+DEFAULT_PATH = default_ring_path()
 
 
 def slot_bytes(width: int, height: int, labels: tuple[int, int] | None = None) -> int:
@@ -82,6 +106,7 @@ class FrameMmapWriter:
         self.labels = labels
         self.slot_bytes = slot_bytes(width, height, labels)
         size = file_bytes(width, height, slots, labels)
+        self.path.parent.mkdir(parents=True, exist_ok=True)  # Windows has no /tmp (D-29)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)  # local only (D-09)
         try:
             if os.fstat(fd).st_size != size:

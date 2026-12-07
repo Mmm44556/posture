@@ -8,7 +8,7 @@
  │        │            └─▶ 體型貼合（長度、寬度）、站位、手勢               │
  │        └──▶ MediaPipe 分割（與姿態重疊執行）─▶ 遮擋遮罩、label、光線    │
  └───────────────┬──────────────────────────────────┬────────────────────┘
-       UDP JSON 姿勢封包（127.0.0.1:50555）       mmap ring（/tmp/armirror.ring）
+       UDP JSON 姿勢封包（127.0.0.1:50555）       mmap ring（本機檔案，D-29）
                  ▼                                  ▼
  ┌──────── app（Unity 6 + URP，packages/com.armirror.tracking + Assets/） ─┐
  │ PoseReceiver ─▶ PoseApplier（隱藏的追蹤骨架）─▶ AvatarDriver（Humanoid）│
@@ -17,7 +17,7 @@
  └────────────────────────────────────────────────────────────────────────┘
 ```
 
-- 格式細節在 `docs/PROTOCOL.md`。
+- 格式細節在 `docs/PROTOCOL.md`。畫面 ring 預設：macOS `/tmp/armirror.ring`；Windows `%LOCALAPPDATA%\armirror\armirror.ring`（D-29）。
 - tracker 不知道有哪個 app，也不等 app；app 不知道 tracker 怎麼算，只讀協定。
 - 一次只跑一個 app（共用 port 與 ring 檔）。
 

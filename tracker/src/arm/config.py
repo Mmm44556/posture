@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from arm.core.frame_mmap import default_ring_path
+
 
 @dataclass
 class CameraConfig:
@@ -49,7 +51,7 @@ class BridgeConfig:
     host: str = "127.0.0.1"  # keep on loopback: pose data stays on this machine (D-09)
     port: int = 50555
     frames: bool = True  # also publish camera frames for Unity's background (M4)
-    ring_path: str = "/tmp/armirror.ring"  # file-backed mmap, local only (D-09, D-19)
+    ring_path: str = field(default_factory=default_ring_path)  # local file (D-09, D-19, D-29)
     ring_slots: int = 4
     mask: bool = True  # occluder mask (hair, face, hands) in the frame alpha (M5)
     mask_feather_px: float = 4.0
